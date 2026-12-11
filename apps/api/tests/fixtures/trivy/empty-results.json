@@ -1,0 +1,28 @@
+{
+  "SchemaVersion": 2,
+  "Trivy": {
+    "Version": "0.57.1"
+  },
+  "ArtifactName": "acme/empty-scan",
+  "ArtifactType": "repository",
+  "Results": [
+    {
+      "Target": "requirements.txt",
+      "Class": "lang-pkgs",
+      "Type": "python",
+      "Vulnerabilities": []
+    },
+    {
+      "Target": "deploy/service.yaml",
+      "Class": "config",
+      "Type": "kubernetes",
+      "Misconfigurations": []
+    },
+    {
+      "Target": "requirements.lock",
+      "Class": "license",
+      "Type": "python",
+      "Licenses": []
+    }
+  ]
+}

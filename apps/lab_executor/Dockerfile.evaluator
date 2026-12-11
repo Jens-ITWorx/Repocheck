@@ -1,0 +1,17 @@
+FROM python:3.14.7-alpine3.23@sha256:218761489de417a6eb0808e264cbdd7043ec6659fe5a61898815e9848536541d
+
+LABEL org.opencontainers.image.title="Repocheck Lab independent evaluator artifact" \
+      io.vulnweave.lab.role="evaluator" \
+      io.vulnweave.lab.contract="lab-upload-relay-v1"
+
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+RUN addgroup -S -g 10001 vulnweave \
+    && adduser -S -u 10001 -G vulnweave -h /nonexistent -H vulnweave \
+    && mkdir -p /opt/lab /work \
+    && chmod 0555 /opt/lab /work
+COPY --chown=0:0 --chmod=0444 apps/lab_executor/src/repocheck_lab_executor/artifacts/hold.py /opt/lab/hold.py
+COPY --chown=0:0 --chmod=0444 apps/lab_executor/src/repocheck_lab_executor/artifacts/evaluator.py /opt/lab/evaluator.py
+
+USER 10001:10001
+WORKDIR /work
+ENTRYPOINT ["python", "-I", "-B", "-S", "/opt/lab/hold.py"]

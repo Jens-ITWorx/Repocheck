@@ -1,0 +1,57 @@
+{
+  "schemaVersion": "vulnweave-base-image-lock-v1",
+  "verifiedDateUtc": "2026-10-21",
+  "verification": "registry-content-digest",
+  "registry": "registry-1.docker.io",
+  "images": [
+    {
+      "name": "python",
+      "reference": "python:3.14.7-alpine3.23",
+      "digest": "sha256:218761489de417a6eb0808e264cbdd7043ec6659fe5a61898815e9848536541d",
+      "linuxAmd64Digest": "sha256:976bfed94200c6377b094feb91b7b1bd4849c8a4e3a7b2a364d95ddf1f1c6e01",
+      "linuxArm64Digest": "sha256:480abd719aa1bedf60a3ad2d9237e61fd17112ad0c39a484b351e34cddbe46fd"
+    },
+    {
+      "name": "node",
+      "reference": "node:24.21.0-alpine",
+      "digest": "sha256:ebfe2f90462722a7a4de65e91990e97fe0d401c70e0e762c5b53302f905ec1c1",
+      "linuxAmd64Digest": "sha256:83f1c388c31fb2e51f7cbd4dea949b96260798c98f206e8e4696bc93bd964e3a",
+      "linuxArm64Digest": "sha256:38a36422dc7de80f3ced964270f23b3b17f73af816728d21a5fbbf84bf8be46f"
+    },
+    {
+      "name": "postgres",
+      "reference": "postgres:18-alpine",
+      "digest": "sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873",
+      "linuxAmd64Digest": "sha256:d8703cd7fba306b9fec9268ecedfa8a966846c053036a60e3635791957eb2f66",
+      "linuxArm64Digest": "sha256:89f747171c4b0af0eacf5984550060be79786dbe286eb60cfa691d79d1e8b23f"
+    },
+    {
+      "name": "redis",
+      "reference": "redis:8-alpine",
+      "digest": "sha256:3811787313eba226a2ef38658c6ccb91cd5e110edc89c37767de373120a0e5a0",
+      "linuxAmd64Digest": "sha256:2d3814be5e9b06a30a0be54770b7e12052e7e79ec85271aefd34875c1f393b23",
+      "linuxArm64Digest": "sha256:41a10b18bd238fa7837b1615b2b5b113edff1654233238ac82d87e6fb5531f44"
+    },
+    {
+      "name": "golang",
+      "reference": "golang:1.27.5-bookworm",
+      "digest": "sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f",
+      "linuxAmd64Digest": "sha256:98a349c745bacbe5a9d82c4bdf1547eae9ce476a7e40a950b9b3fde86dc958f4",
+      "linuxArm64Digest": "sha256:577fa27958e99c751f628805f89d2b2082411d9a451ee3a4624dfa0972bcd1b8"
+    },
+    {
+      "name": "dockerfileFrontend",
+      "reference": "docker/dockerfile:1.7",
+      "digest": "sha256:a57df69d0ea827fb7266491f2813635de6f17269be881f696fbfdf2d83dda33e",
+      "linuxAmd64Digest": "sha256:b5f3b260a9678e1d83d2fce86eeddf79420b79147eaba2a25986f47133d73720",
+      "linuxArm64Digest": "sha256:c8678869a83fab70232869ba24acc1c0be661f4d65135c0eeacb6a8e78420fdd"
+    },
+    {
+      "name": "alpine",
+      "reference": "alpine:3.23",
+      "digest": "sha256:ff7f0c727dd796aa36787bfcd9a64bf35a6ce72a73451b3359fde849b6703d63",
+      "linuxAmd64Digest": "sha256:3d67941fed5ae436b2bb9791cb3f50a252441c7706bbc5b4e738936df8ff8306",
+      "linuxArm64Digest": "sha256:8793abc479381bafd16c9d538b01c5a8dd7eef6aa10a737f2ad828ac73cb80e9"
+    }
+  ]
+}

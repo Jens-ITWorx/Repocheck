@@ -1,0 +1,333 @@
+{
+  "schemaVersion": "nexus-capture-v1",
+  "captureId": "01a1b824-7f48-7144-ba23-584538088901",
+  "organisationId": "1628d076-32a3-458c-8aad-238b68418636",
+  "sceneType": "runtime_constellation",
+  "selector": {
+    "collectorIds": [
+      "01a1b824-7bae-7071-9c0a-9e4016a4e9f6"
+    ],
+    "kind": "runtime"
+  },
+  "scopeDigest": "sha256:55cf16c8410acdb4b43f83899be5805a36bf423fc37f0969c1bed65c01c32134",
+  "captureStartedAt": "2026-11-07T22:32:41.950792Z",
+  "capturedAt": "2026-11-07T22:32:42.054457Z",
+  "capturedBy": {
+    "actorType": "user",
+    "actorId": "91a47ea5-ae1c-40e8-95ff-5c39bd631ec4"
+  },
+  "manifestDigest": "sha256:62f4c068e8d3a5ec45b2bc7f1fdc4fd0183bc3f075e922d74bc984703d7e9ea9",
+  "payloadAvailableUntil": "2027-11-07T22:32:42.054457Z",
+  "historyAvailableUntil": "2027-11-07T22:32:42.054457Z",
+  "manifest": {
+    "schemaVersion": "nexus-capture-manifest-v1",
+    "captureId": "01a1b824-7f48-7144-ba23-584538088901",
+    "organisationId": "1628d076-32a3-458c-8aad-238b68418636",
+    "sceneType": "runtime_constellation",
+    "capturedBy": {
+      "actorType": "user",
+      "actorId": "91a47ea5-ae1c-40e8-95ff-5c39bd631ec4"
+    },
+    "projectionVersion": "nexus-capture-projection-v1",
+    "selector": {
+      "collectorIds": [
+        "01a1b824-7bae-7071-9c0a-9e4016a4e9f6"
+      ],
+      "kind": "runtime"
+    },
+    "scopeDigest": "sha256:55cf16c8410acdb4b43f83899be5805a36bf423fc37f0969c1bed65c01c32134",
+    "captureStartedAt": "2026-11-07T22:32:41.950792Z",
+    "capturedAt": "2026-11-07T22:32:42.054457Z",
+    "factsSchemaVersion": "nexus-runtime-facts-v1",
+    "facts": {
+      "schemaVersion": "nexus-runtime-facts-v1",
+      "organisationId": "1628d076-32a3-458c-8aad-238b68418636",
+      "assessedAt": "2026-11-07T22:32:41.950792Z",
+      "scope": {
+        "collectorIds": [
+          "01a1b824-7bae-7071-9c0a-9e4016a4e9f6"
+        ],
+        "findingId": null,
+        "snapshots": []
+      },
+      "hosts": [
+        {
+          "collectorId": "01a1b824-7bae-7071-9c0a-9e4016a4e9f6",
+          "runtimeHostId": "01a1b824-7bb9-7555-8d27-92072ab323c8",
+          "hostIdentity": "inventory-host",
+          "credentialGeneration": "01a1b824-7bb3-704b-8e8f-96841c07d5b7",
+          "collectorStatus": "offline",
+          "inventoryFreshness": "fresh",
+          "lastAttempt": {
+            "snapshotId": "5066c4f1-23dd-4aad-b9ae-38e426dae7e6",
+            "credentialGeneration": "01a1b824-7bb3-704b-8e8f-96841c07d5b7",
+            "sequence": 1,
+            "receivedAt": "2026-11-07T22:32:41.153079Z",
+            "collectionStartedAt": "2026-11-07T22:32:40.153079Z",
+            "observedAt": "2026-11-07T22:32:41.153079Z",
+            "complete": true,
+            "gaps": [],
+            "manifestDigest": "sha256:06649c382c667e5a317879fbe4cdf9efb162bdc488b5e6a6c7c5ec038c33c9b0",
+            "workloadCount": 1,
+            "imageCount": 1,
+            "eventCount": 2
+          },
+          "lastComplete": {
+            "snapshotId": "5066c4f1-23dd-4aad-b9ae-38e426dae7e6",
+            "credentialGeneration": "01a1b824-7bb3-704b-8e8f-96841c07d5b7",
+            "sequence": 1,
+            "receivedAt": "2026-11-07T22:32:41.153079Z",
+            "collectionStartedAt": "2026-11-07T22:32:40.153079Z",
+            "observedAt": "2026-11-07T22:32:41.153079Z",
+            "complete": true,
+            "gaps": [],
+            "manifestDigest": "sha256:06649c382c667e5a317879fbe4cdf9efb162bdc488b5e6a6c7c5ec038c33c9b0",
+            "workloadCount": 1,
+            "imageCount": 1,
+            "eventCount": 2
+          },
+          "selectedSnapshot": {
+            "snapshotId": "5066c4f1-23dd-4aad-b9ae-38e426dae7e6",
+            "credentialGeneration": "01a1b824-7bb3-704b-8e8f-96841c07d5b7",
+            "sequence": 1,
+            "receivedAt": "2026-11-07T22:32:41.153079Z",
+            "collectionStartedAt": "2026-11-07T22:32:40.153079Z",
+            "observedAt": "2026-11-07T22:32:41.153079Z",
+            "complete": true,
+            "gaps": [],
+            "manifestDigest": "sha256:06649c382c667e5a317879fbe4cdf9efb162bdc488b5e6a6c7c5ec038c33c9b0",
+            "workloadCount": 1,
+            "imageCount": 1,
+            "eventCount": 2
+          },
+          "historical": false,
+          "findingState": "current",
+          "workloads": [
+            {
+              "containerId": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+              "name": "app",
+              "imageConfigDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "state": "running",
+              "createdAt": "2026-11-01T00:00:00.000000Z",
+              "ports": [
+                {
+                  "containerPort": 80,
+                  "hostPort": 8080,
+                  "hostIp": "127.0.0.1",
+                  "protocol": "tcp"
+                }
+              ],
+              "compose": {
+                "project": "example",
+                "service": "app"
+              },
+              "networkNames": [
+                "default"
+              ]
+            }
+          ],
+          "images": [
+            {
+              "configDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "repoTags": [
+                "registry.test/app:latest"
+              ],
+              "repoDigests": [
+                "registry.test/app@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+              ],
+              "createdAt": null
+            }
+          ],
+          "configs": [
+            {
+              "configDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "digestKind": "docker_image_config",
+              "workloadIds": [
+                "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+              ],
+              "runningWorkloadIds": [
+                "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+              ],
+              "latestAttempt": {
+                "jobId": "01a1b824-7db0-7793-bff4-f93061e5df56",
+                "status": "completed",
+                "createdAt": "2026-11-07T22:32:41.645497Z",
+                "scanId": "01a1b824-7e17-74e9-a5ee-f3089f202adf"
+              },
+              "scan": {
+                "scanId": "01a1b824-7e17-74e9-a5ee-f3089f202adf",
+                "runId": "01a1b824-7dd1-7206-b021-e324b12b4a80",
+                "attemptId": "01a1b824-7de3-71d4-8345-80a79aa049a8",
+                "grantId": "01a1b824-7d86-7320-b5c9-463a96ab6c37",
+                "credentialGeneration": "01a1b824-7bb3-704b-8e8f-96841c07d5b7",
+                "inventorySnapshotId": "5066c4f1-23dd-4aad-b9ae-38e426dae7e6",
+                "profileDigest": "sha256:8dddca5b12ecbc7e1576b4c6cc2e3877d7ae4c21b4a8097dee20791b358ffd65",
+                "manifestDigest": "sha256:bc95165fc45f7575c809b615808ba5ea9d3e3ed195f2fb98f38fe5b76258d94f",
+                "provenanceDigest": "sha256:e19369b825a5a4f00f952470ef8642695032776f555e0942229a677410107422",
+                "evidenceId": "01a1b824-7e3b-70d5-982a-ae4e609ed48d",
+                "completedAt": "2026-11-07T22:32:41.833749Z",
+                "vulnerabilityCoverage": "complete"
+              },
+              "findings": [
+                {
+                  "findingId": "01a1b824-7e99-74d7-9211-ca027d0c0a5d",
+                  "type": "vulnerability",
+                  "severity": "medium",
+                  "operationalState": "active",
+                  "riskBand": null
+                }
+              ],
+              "findingsComplete": true
+            }
+          ]
+        }
+      ],
+      "bounds": {
+        "partial": false,
+        "reasons": [],
+        "loadedHostCount": 1,
+        "loadedWorkloadCount": 1,
+        "loadedImageCount": 1,
+        "loadedFindingCount": 1,
+        "projectedNodeCount": 4,
+        "projectedEdgeCount": 4
+      },
+      "semantics": {
+        "assessmentScope": "vulnerability_only",
+        "overallClean": null,
+        "riskBand": null,
+        "reachability": "not_assessed",
+        "exposure": "observed_bindings_only",
+        "artifactBinding": "unavailable"
+      }
+    },
+    "sourceReferences": [
+      {
+        "kind": "evidence",
+        "id": "01a1b824-7e3b-70d5-982a-ae4e609ed48d",
+        "digest": "sha256:5d77bcca855ce887c07b6b80d39b669ec1ea7edf823d66b2ab7189aa2e6341d6",
+        "observedAt": null,
+        "receivedAt": null,
+        "pinUntil": "2027-02-05T22:32:41.000000Z"
+      },
+      {
+        "kind": "inventory_snapshot",
+        "id": "5066c4f1-23dd-4aad-b9ae-38e426dae7e6",
+        "digest": "sha256:06649c382c667e5a317879fbe4cdf9efb162bdc488b5e6a6c7c5ec038c33c9b0",
+        "observedAt": "2026-11-07T22:32:41.153079Z",
+        "receivedAt": "2026-11-07T22:32:41.153079Z",
+        "pinUntil": "2026-12-07T22:32:41.153079Z"
+      },
+      {
+        "kind": "scan",
+        "id": "01a1b824-7e17-74e9-a5ee-f3089f202adf",
+        "digest": "sha256:e19369b825a5a4f00f952470ef8642695032776f555e0942229a677410107422",
+        "observedAt": "2026-11-07T22:32:41.833749Z",
+        "receivedAt": null,
+        "pinUntil": "2027-11-07T22:32:42.054457Z"
+      }
+    ],
+    "coverage": {
+      "complete": true,
+      "partialReasons": [],
+      "loadedNodeCount": 4,
+      "loadedEdgeCount": 4
+    },
+    "projection": {
+      "entities": [
+        {
+          "ref": {
+            "type": "finding",
+            "id": "01a1b824-7e99-74d7-9211-ca027d0c0a5d"
+          },
+          "label": "vulnerability",
+          "state": "active",
+          "riskBand": null,
+          "risk": null
+        },
+        {
+          "ref": {
+            "type": "runtime_host",
+            "id": "01a1b824-7bb9-7555-8d27-92072ab323c8"
+          },
+          "label": "inventory-host",
+          "state": "offline",
+          "riskBand": null,
+          "risk": null
+        },
+        {
+          "ref": {
+            "type": "runtime_image",
+            "id": "01a1b824-7bae-7071-9c0a-9e4016a4e9f6/sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          "label": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "state": "complete",
+          "riskBand": null,
+          "risk": null
+        },
+        {
+          "ref": {
+            "type": "runtime_workload",
+            "id": "01a1b824-7bae-7071-9c0a-9e4016a4e9f6/cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+          },
+          "label": "app",
+          "state": "running",
+          "riskBand": null,
+          "risk": null
+        }
+      ],
+      "relations": [
+        {
+          "source": {
+            "type": "runtime_host",
+            "id": "01a1b824-7bb9-7555-8d27-92072ab323c8"
+          },
+          "target": {
+            "type": "runtime_image",
+            "id": "01a1b824-7bae-7071-9c0a-9e4016a4e9f6/sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          "kind": "contains"
+        },
+        {
+          "source": {
+            "type": "runtime_host",
+            "id": "01a1b824-7bb9-7555-8d27-92072ab323c8"
+          },
+          "target": {
+            "type": "runtime_workload",
+            "id": "01a1b824-7bae-7071-9c0a-9e4016a4e9f6/cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+          },
+          "kind": "contains"
+        },
+        {
+          "source": {
+            "type": "runtime_image",
+            "id": "01a1b824-7bae-7071-9c0a-9e4016a4e9f6/sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          "target": {
+            "type": "finding",
+            "id": "01a1b824-7e99-74d7-9211-ca027d0c0a5d"
+          },
+          "kind": "affected_by"
+        },
+        {
+          "source": {
+            "type": "runtime_workload",
+            "id": "01a1b824-7bae-7071-9c0a-9e4016a4e9f6/cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+          },
+          "target": {
+            "type": "runtime_image",
+            "id": "01a1b824-7bae-7071-9c0a-9e4016a4e9f6/sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          "kind": "depends_on"
+        }
+      ]
+    },
+    "semantics": {
+      "mode": "captured_projection",
+      "asOfReconstruction": false,
+      "sourceRawEvidenceAvailability": "not_checked",
+      "riskRecalculated": false
+    }
+  }
+}

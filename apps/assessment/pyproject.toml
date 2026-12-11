@@ -1,0 +1,12 @@
+[build-system]
+requires = ["hatchling>=1.27,<2"]
+build-backend = "hatchling.build"
+
+[project]
+name = "repocheck-assessment"
+version = "0.1.0.dev0"
+description = "Bounded non-executing public repository assessment executor"
+requires-python = ">=3.14,<3.15"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/repocheck_assessment"]

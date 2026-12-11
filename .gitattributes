@@ -1,0 +1,6 @@
+# Keep line endings stable across Windows and Linux checkouts.
+* text=auto
+# Scripts and files copied into Linux images or hosts must stay LF.
+*.sh text eol=lf
+Dockerfile text eol=lf
+*.Dockerfile text eol=lf

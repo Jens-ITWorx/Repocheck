@@ -1,0 +1,26 @@
+name: vulnweave-collector
+
+services:
+  collector:
+    image: "${REPOCHECK_COLLECTOR_IMAGE_REPOSITORY:?Set the approved image repository}@sha256:${REPOCHECK_COLLECTOR_IMAGE_SHA256:?Set the approved image digest}"
+    environment:
+      REPOCHECK_COLLECTOR_SERVER: "${REPOCHECK_COLLECTOR_SERVER:?Set the approved Collector API origin}"
+    command:
+      - python
+      - -m
+      - repocheck_collector.main
+      - run
+      - --expected-server
+      - "${REPOCHECK_COLLECTOR_SERVER:?Set the approved Collector API origin}"
+    pull_policy: never
+    user: "10001:10001"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 64
+    restart: unless-stopped
+    volumes:
+      - collector-state:/var/lib/vulnweave/collector
+
+volumes:
+  collector-state:

@@ -1,0 +1,131 @@
+{
+  "schemaVersion": "nexus-capture-v1",
+  "captureId": "01a1b824-8a3b-74ac-9a9e-9edfe0281101",
+  "organisationId": "01a1b824-87b0-72cb-a5a6-404764526ab2",
+  "sceneType": "remediation_flow",
+  "selector": {
+    "kind": "remediation",
+    "findingId": "01a1b824-8889-749c-a6c4-d23c0c8d4563"
+  },
+  "scopeDigest": "sha256:dbfe5f71accf5ecd7fa7b6d99145c377cd09b295430cf3cd82de3870ab144df1",
+  "captureStartedAt": "2026-11-07T22:32:44.847057Z",
+  "capturedAt": "2026-11-07T22:32:44.859647Z",
+  "capturedBy": {
+    "actorType": "user",
+    "actorId": "01a1b824-88cb-723b-b395-e17b250cf8c5"
+  },
+  "manifestDigest": "sha256:97f2b0ec8433678939f0e8c8f5070fe070d274bbf71d8a2047e39618112a5d9c",
+  "payloadAvailableUntil": "2027-11-07T22:32:44.859647Z",
+  "historyAvailableUntil": "2027-11-07T22:32:44.859647Z",
+  "manifest": {
+    "schemaVersion": "nexus-capture-manifest-v1",
+    "captureId": "01a1b824-8a3b-74ac-9a9e-9edfe0281101",
+    "organisationId": "01a1b824-87b0-72cb-a5a6-404764526ab2",
+    "sceneType": "remediation_flow",
+    "capturedBy": {
+      "actorType": "user",
+      "actorId": "01a1b824-88cb-723b-b395-e17b250cf8c5"
+    },
+    "projectionVersion": "nexus-capture-projection-v1",
+    "selector": {
+      "kind": "remediation",
+      "findingId": "01a1b824-8889-749c-a6c4-d23c0c8d4563"
+    },
+    "scopeDigest": "sha256:dbfe5f71accf5ecd7fa7b6d99145c377cd09b295430cf3cd82de3870ab144df1",
+    "captureStartedAt": "2026-11-07T22:32:44.847057Z",
+    "capturedAt": "2026-11-07T22:32:44.859647Z",
+    "factsSchemaVersion": "nexus-remediation-facts-v1",
+    "facts": {
+      "schemaVersion": "nexus-remediation-facts-v1",
+      "findingId": "01a1b824-8889-749c-a6c4-d23c0c8d4563",
+      "supported": true,
+      "findingState": "active",
+      "items": [
+        {
+          "remediationId": "01a1b824-88dc-74c3-90fb-d31a669c5eee",
+          "findingId": "01a1b824-8889-749c-a6c4-d23c0c8d4563",
+          "status": "planned",
+          "strategy": "Upgrade the dependency to the fixed release.",
+          "fixVersions": [
+            "2.2.2",
+            "2.2.3"
+          ],
+          "baselineAssessmentId": "01a1b824-886b-7700-8797-00d9f140ab13",
+          "baselineObservedAt": "2026-11-07T22:32:47.268941+00:00",
+          "fixRevision": null,
+          "pullRequestUrl": null,
+          "createdBy": {
+            "userId": "01a1b824-88cb-723b-b395-e17b250cf8c5",
+            "displayName": "Work security_analyst",
+            "member": true
+          },
+          "createdAt": "2026-11-07T22:32:44.496992+00:00",
+          "closedAt": null,
+          "version": 1,
+          "regressedSinceVerification": false,
+          "verifications": [],
+          "history": [
+            {
+              "sequence": 1,
+              "kind": "created",
+              "actorId": "01a1b824-88cb-723b-b395-e17b250cf8c5",
+              "note": null,
+              "occurredAt": "2026-11-07T22:32:44.496992+00:00"
+            }
+          ]
+        }
+      ],
+      "truncated": false
+    },
+    "sourceReferences": [],
+    "coverage": {
+      "complete": true,
+      "partialReasons": [],
+      "loadedNodeCount": 2,
+      "loadedEdgeCount": 1
+    },
+    "projection": {
+      "entities": [
+        {
+          "ref": {
+            "type": "finding",
+            "id": "01a1b824-8889-749c-a6c4-d23c0c8d4563"
+          },
+          "label": "Finding",
+          "state": "active",
+          "riskBand": null,
+          "risk": null
+        },
+        {
+          "ref": {
+            "type": "remediation",
+            "id": "01a1b824-88dc-74c3-90fb-d31a669c5eee"
+          },
+          "label": "Upgrade the dependency to the fixed release.",
+          "state": "planned",
+          "riskBand": null,
+          "risk": null
+        }
+      ],
+      "relations": [
+        {
+          "source": {
+            "type": "remediation",
+            "id": "01a1b824-88dc-74c3-90fb-d31a669c5eee"
+          },
+          "target": {
+            "type": "finding",
+            "id": "01a1b824-8889-749c-a6c4-d23c0c8d4563"
+          },
+          "kind": "attempt_for"
+        }
+      ]
+    },
+    "semantics": {
+      "mode": "captured_projection",
+      "asOfReconstruction": false,
+      "sourceRawEvidenceAvailability": "not_checked",
+      "riskRecalculated": false
+    }
+  }
+}

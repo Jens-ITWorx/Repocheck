@@ -1,0 +1,181 @@
+{
+  "schemaVersion": "nexus-capture-v1",
+  "captureId": "01a1b824-8414-758f-8544-cdbbf34623b6",
+  "organisationId": "68e9bf98-46ae-4547-a62b-5a505af4539d",
+  "sceneType": "security_universe",
+  "selector": {
+    "kind": "universe",
+    "projectId": null
+  },
+  "scopeDigest": "sha256:ad030d0ec7d2acdb85a40f4b4d6a26f0704b1541260f20ec84e0bf5653897921",
+  "captureStartedAt": "2026-11-07T22:32:43.224643Z",
+  "capturedAt": "2026-11-07T22:32:43.283730Z",
+  "capturedBy": {
+    "actorType": "user",
+    "actorId": "edb0e537-5292-4c5f-a512-20c753bfec7d"
+  },
+  "manifestDigest": "sha256:7c77356ab962f9f245a9422be6eb4e82d384ad487e63d9409669beb8584a8ba3",
+  "payloadAvailableUntil": "2027-11-07T22:32:43.283730Z",
+  "historyAvailableUntil": "2027-11-07T22:32:43.283730Z",
+  "manifest": {
+    "schemaVersion": "nexus-capture-manifest-v1",
+    "captureId": "01a1b824-8414-758f-8544-cdbbf34623b6",
+    "organisationId": "68e9bf98-46ae-4547-a62b-5a505af4539d",
+    "sceneType": "security_universe",
+    "capturedBy": {
+      "actorType": "user",
+      "actorId": "edb0e537-5292-4c5f-a512-20c753bfec7d"
+    },
+    "projectionVersion": "nexus-capture-projection-v1",
+    "selector": {
+      "kind": "universe",
+      "projectId": null
+    },
+    "scopeDigest": "sha256:ad030d0ec7d2acdb85a40f4b4d6a26f0704b1541260f20ec84e0bf5653897921",
+    "captureStartedAt": "2026-11-07T22:32:43.224643Z",
+    "capturedAt": "2026-11-07T22:32:43.283730Z",
+    "factsSchemaVersion": "nexus-universe-facts-v1",
+    "facts": {
+      "schemaVersion": "nexus-universe-facts-v1",
+      "organisation": {
+        "id": "68e9bf98-46ae-4547-a62b-5a505af4539d",
+        "name": "Collector test"
+      },
+      "projects": {
+        "items": [],
+        "nextCursor": null
+      },
+      "repositories": {
+        "items": [],
+        "nextCursor": null
+      },
+      "findings": {
+        "items": [
+          {
+            "findingId": "01a1b824-8386-7634-b144-84722ccaddc9",
+            "organisationId": "68e9bf98-46ae-4547-a62b-5a505af4539d",
+            "projectId": null,
+            "repositoryId": null,
+            "type": "vulnerability",
+            "state": "active",
+            "operationalState": "active",
+            "ruleId": "GHSA-8x2x-7p9g-9q4x",
+            "componentIdentity": "purl:pkg:pypi/urllib3@2.2.1?repository_url=https%3A%2F%2Fpackages.example.invalid%2Fpython",
+            "installedVersion": "2.2.1",
+            "secretCategory": null,
+            "location": {
+              "path": "vendor/über/parser [wheel]/requirements.lock",
+              "resource": null,
+              "startLine": null,
+              "endLine": null
+            },
+            "title": "Synthetic redirect handling issue",
+            "scannerSeverity": "medium",
+            "fixedVersions": [
+              "2.2.2"
+            ],
+            "firstSeenAt": "2026-11-07T22:32:42.999254Z",
+            "lastSeenAt": "2026-11-07T22:32:42.999254Z",
+            "resolvedAt": null,
+            "latestTransition": {
+              "kind": "new",
+              "sequence": 1,
+              "createdAt": "2026-11-07T22:32:43.000000Z"
+            },
+            "currentRisk": {
+              "status": "evaluated",
+              "evaluationId": "01a1b824-83b0-7590-88d5-404563bce1be",
+              "modelVersion": "risk-v1",
+              "score": 17,
+              "band": "low"
+            },
+            "work": {
+              "status": "untriaged",
+              "assigneeUserId": null,
+              "dueOn": null,
+              "version": 0,
+              "overdue": false
+            },
+            "exception": null
+          }
+        ],
+        "nextCursor": null
+      },
+      "more": {
+        "projects": false,
+        "repositories": false,
+        "findings": false
+      },
+      "risks": [
+        {
+          "evaluationId": "01a1b824-83b0-7590-88d5-404563bce1be",
+          "modelVersion": "risk-v1",
+          "modelDefinitionDigest": "sha256:cb5aaa0dfc864a064de932efb861ee81525b405184e651f14727e3366e992dd5",
+          "inputDigest": "sha256:751dba53277fe644fa8a77f138307b516c6c721b8f0d3e4bc1cdd02078e11382",
+          "evaluationDigest": "sha256:714a52a900beb2076dbe51303650ac8f1da872e5ab4a176c178323096d77739b",
+          "score": 17,
+          "band": "low",
+          "evaluatedAt": "2026-11-07T22:32:43.000000Z",
+          "isCurrentAtCapture": true
+        }
+      ]
+    },
+    "sourceReferences": [
+      {
+        "kind": "risk_evaluation",
+        "id": "01a1b824-83b0-7590-88d5-404563bce1be",
+        "digest": "sha256:714a52a900beb2076dbe51303650ac8f1da872e5ab4a176c178323096d77739b",
+        "observedAt": "2026-11-07T22:32:43.000000Z",
+        "receivedAt": null,
+        "pinUntil": "2027-11-07T22:32:43.283730Z"
+      }
+    ],
+    "coverage": {
+      "complete": true,
+      "partialReasons": [],
+      "loadedNodeCount": 2,
+      "loadedEdgeCount": 0
+    },
+    "projection": {
+      "entities": [
+        {
+          "ref": {
+            "type": "finding",
+            "id": "01a1b824-8386-7634-b144-84722ccaddc9"
+          },
+          "label": "Synthetic redirect handling issue",
+          "state": "active",
+          "riskBand": "low",
+          "risk": {
+            "evaluationId": "01a1b824-83b0-7590-88d5-404563bce1be",
+            "modelVersion": "risk-v1",
+            "modelDefinitionDigest": "sha256:cb5aaa0dfc864a064de932efb861ee81525b405184e651f14727e3366e992dd5",
+            "inputDigest": "sha256:751dba53277fe644fa8a77f138307b516c6c721b8f0d3e4bc1cdd02078e11382",
+            "evaluationDigest": "sha256:714a52a900beb2076dbe51303650ac8f1da872e5ab4a176c178323096d77739b",
+            "score": 17,
+            "band": "low",
+            "isCurrentAtCapture": true,
+            "evaluatedAt": "2026-11-07T22:32:43.000000Z"
+          }
+        },
+        {
+          "ref": {
+            "type": "organisation",
+            "id": "68e9bf98-46ae-4547-a62b-5a505af4539d"
+          },
+          "label": "Collector test",
+          "state": "normal",
+          "riskBand": null,
+          "risk": null
+        }
+      ],
+      "relations": []
+    },
+    "semantics": {
+      "mode": "captured_projection",
+      "asOfReconstruction": false,
+      "sourceRawEvidenceAvailability": "not_checked",
+      "riskRecalculated": false
+    }
+  }
+}

@@ -1,0 +1,116 @@
+{
+  "SchemaVersion": 2,
+  "Trivy": {
+    "Version": "0.57.1"
+  },
+  "ReportID": "synthetic-mixed-report-001",
+  "ArtifactName": "acme/platform",
+  "ArtifactType": "repository",
+  "Metadata": {
+    "RepoURL": "https://github.com/acme/platform",
+    "Commit": "00112233445566778899aabbccddeeff00112233"
+  },
+  "Results": [
+    {
+      "Target": "deploy/über api.yaml",
+      "Class": "config",
+      "Type": "kubernetes",
+      "Misconfigurations": [
+        {
+          "Type": "Kubernetes Security Check",
+          "ID": "AVD-KSV-0014",
+          "AVDID": "AVD-KSV-0014",
+          "Title": "Container must drop all capabilities",
+          "Description": "A synthetic failing Kubernetes configuration rule.",
+          "Message": "Synthetic message context: VW_MISCONFIG_MESSAGE_CANARY",
+          "Namespace": "builtin.kubernetes.security",
+          "Query": "data.synthetic.policy.check",
+          "Resolution": "Drop capabilities that are not required.",
+          "Severity": "MEDIUM",
+          "PrimaryURL": "https://avd.aquasec.com/misconfig/avd-ksv-0014",
+          "References": [
+            "https://avd.aquasec.com/misconfig/avd-ksv-0014"
+          ],
+          "Status": "FAIL",
+          "CauseMetadata": {
+            "Resource": "Deployment/api",
+            "StartLine": 23,
+            "EndLine": 31,
+            "Code": {
+              "Lines": [
+                {
+                  "Number": 23,
+                  "Content": "        capabilities:",
+                  "IsCause": true,
+                  "Annotation": "VW_MISCONFIG_CODE_CANARY",
+                  "Truncated": false,
+                  "FirstCause": true,
+                  "LastCause": true
+                }
+              ]
+            }
+          },
+          "Traces": [
+            "VW_MISCONFIG_TRACE_CANARY"
+          ]
+        },
+        {
+          "Type": "Kubernetes Security Check",
+          "ID": "AVD-KSV-0100",
+          "Title": "Synthetic passing rule",
+          "Severity": "LOW",
+          "Status": "PASS",
+          "CauseMetadata": {
+            "Resource": "Deployment/api",
+            "StartLine": 33,
+            "EndLine": 33
+          }
+        },
+        {
+          "Type": "Kubernetes Security Check",
+          "ID": "AVD-KSV-0101",
+          "Title": "Synthetic exception rule",
+          "Severity": "HIGH",
+          "Status": "EXCEPTION",
+          "CauseMetadata": {
+            "Resource": "Deployment/api",
+            "StartLine": 35,
+            "EndLine": 35
+          }
+        }
+      ]
+    },
+    {
+      "Target": "requirements.lock",
+      "Class": "license",
+      "Type": "python",
+      "Licenses": [
+        {
+          "Severity": "MEDIUM",
+          "Category": "restricted",
+          "PkgName": "example-package",
+          "Name": "GPL-3.0-only",
+          "Text": "VW_LICENSE_TEXT_CANARY must not be retained in normalized output.",
+          "Confidence": 0.98,
+          "Link": "https://spdx.org/licenses/GPL-3.0-only.html"
+        }
+      ]
+    },
+    {
+      "Target": "license inventory",
+      "Class": "license-file",
+      "Type": "text",
+      "Licenses": [
+        {
+          "Severity": "UNKNOWN",
+          "Category": "notice",
+          "FilePath": "LICENSES/条件/NOTICE.txt",
+          "Name": "Apache-2.0",
+          "Text": "VW_LICENSE_FILE_TEXT_CANARY must not be retained in normalized output.",
+          "Confidence": 0.87,
+          "Link": "https://spdx.org/licenses/Apache-2.0.html"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,22 @@
+target-version = "py314"
+line-length = 88
+
+# The source poller runs under the Docker host's own Python (Unraid ships 3.11).
+[per-file-target-version]
+"scripts/standalone_source_poll.py" = "py311"
+
+[lint]
+select = ["E", "F", "I", "UP", "B", "S"]
+ignore = ["E501"]
+
+[lint.flake8-bugbear]
+extend-immutable-calls = ["fastapi.Depends", "fastapi.Header"]
+
+[lint.per-file-ignores]
+"__init__.py" = ["F401"]
+# Tests also name fixed guest paths and build SQL from literal fixture names.
+"apps/api/tests/**/*.py" = ["S101", "S105", "S106", "S108", "S608"]
+# /tmp here is the sandbox guest tmpfs, never a host temporary directory.
+"apps/lab_executor/src/**/*.py" = ["S108"]
+# The validation runner invokes fixed argv lists with shell=False.
+"scripts/validate.py" = ["S603", "S607"]

@@ -1,0 +1,19 @@
+# Use only with an operator-provisioned, list-only UNIX socket.
+services:
+  collector:
+    command:
+      - python
+      - -m
+      - repocheck_collector.main
+      - run
+      - --expected-server
+      - "${REPOCHECK_COLLECTOR_SERVER:?Set the approved Collector API origin}"
+      - --docker-socket
+      - /run/vulnweave-collector/docker-list.sock
+    volumes:
+      - type: bind
+        source: /run/vulnweave-collector/docker-list.sock
+        target: /run/vulnweave-collector/docker-list.sock
+        read_only: true
+        bind:
+          create_host_path: false

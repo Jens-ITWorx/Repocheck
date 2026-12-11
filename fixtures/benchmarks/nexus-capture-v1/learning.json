@@ -1,0 +1,185 @@
+{
+  "schemaVersion": "nexus-capture-v1",
+  "captureId": "01a1b824-8ddd-77c6-80e4-4ae921634275",
+  "organisationId": "01a1b824-8b39-7460-bef0-4eb29687013e",
+  "sceneType": "learning_convergence",
+  "selector": {
+    "kind": "learning",
+    "lessonId": "01a1b824-8cca-755d-8e6f-e36ad92cef7a"
+  },
+  "scopeDigest": "sha256:2256703c53f070920eaf346e31c80646794bb4073208bb687359ed78d6974bd8",
+  "captureStartedAt": "2026-11-07T22:32:45.764777Z",
+  "capturedAt": "2026-11-07T22:32:45.789166Z",
+  "capturedBy": {
+    "actorType": "user",
+    "actorId": "01a1b824-8ba5-759b-b26e-9c1613913e1f"
+  },
+  "manifestDigest": "sha256:25f0e8a40f8dc6f09f49c4c432c25513ef8712c9788c517ea78eb4bb74e81c23",
+  "payloadAvailableUntil": "2027-11-07T22:32:45.789166Z",
+  "historyAvailableUntil": "2027-11-07T22:32:45.789166Z",
+  "manifest": {
+    "schemaVersion": "nexus-capture-manifest-v1",
+    "captureId": "01a1b824-8ddd-77c6-80e4-4ae921634275",
+    "organisationId": "01a1b824-8b39-7460-bef0-4eb29687013e",
+    "sceneType": "learning_convergence",
+    "capturedBy": {
+      "actorType": "user",
+      "actorId": "01a1b824-8ba5-759b-b26e-9c1613913e1f"
+    },
+    "projectionVersion": "nexus-capture-projection-v1",
+    "selector": {
+      "kind": "learning",
+      "lessonId": "01a1b824-8cca-755d-8e6f-e36ad92cef7a"
+    },
+    "scopeDigest": "sha256:2256703c53f070920eaf346e31c80646794bb4073208bb687359ed78d6974bd8",
+    "captureStartedAt": "2026-11-07T22:32:45.764777Z",
+    "capturedAt": "2026-11-07T22:32:45.789166Z",
+    "factsSchemaVersion": "1",
+    "facts": {
+      "schemaVersion": "1",
+      "sceneType": "learning_convergence",
+      "sceneId": "learning_convergence:01a1b824-8cca-755d-8e6f-e36ad92cef7a",
+      "generatedAt": "2026-11-07T22:32:45.764777Z",
+      "source": "canonical",
+      "scope": {
+        "organisationId": "01a1b824-8b39-7460-bef0-4eb29687013e",
+        "lessonId": "01a1b824-8cca-755d-8e6f-e36ad92cef7a"
+      },
+      "patterns": [
+        "vulnerability:CVE-2025-22222"
+      ],
+      "nodes": [
+        {
+          "id": "node:finding:01a1b824-8c80-7302-94b8-202b9c70d0d2",
+          "entityRef": {
+            "type": "finding",
+            "id": "01a1b824-8c80-7302-94b8-202b9c70d0d2"
+          },
+          "kind": "finding",
+          "label": "vulnerability:CVE-2025-22222",
+          "clusterId": "cluster:history",
+          "semanticState": "active",
+          "riskBand": null,
+          "detailHref": "/findings/01a1b824-8c80-7302-94b8-202b9c70d0d2",
+          "metrics": {},
+          "flags": [
+            "evidence"
+          ]
+        },
+        {
+          "id": "node:lesson_version:01a1b824-8ccc-7060-b52f-b33a0a05dc91",
+          "entityRef": {
+            "type": "lesson",
+            "id": "01a1b824-8cca-755d-8e6f-e36ad92cef7a"
+          },
+          "kind": "lesson",
+          "label": "SEC-DEPS-001 v1",
+          "clusterId": "cluster:knowledge",
+          "semanticState": "active",
+          "riskBand": null,
+          "detailHref": "/lessons/01a1b824-8cca-755d-8e6f-e36ad92cef7a",
+          "metrics": {
+            "version": 1,
+            "confidence": "high"
+          },
+          "flags": []
+        }
+      ],
+      "edges": [
+        {
+          "id": "edge:derived_from:node:lesson_version:01a1b824-8ccc-7060-b52f-b33a0a05dc91:node:finding:01a1b824-8c80-7302-94b8-202b9c70d0d2",
+          "source": "node:lesson_version:01a1b824-8ccc-7060-b52f-b33a0a05dc91",
+          "target": "node:finding:01a1b824-8c80-7302-94b8-202b9c70d0d2",
+          "kind": "derived_from"
+        }
+      ],
+      "clusters": [
+        {
+          "id": "cluster:history",
+          "kind": "aggregate",
+          "label": "Historical findings",
+          "entityRef": null
+        },
+        {
+          "id": "cluster:knowledge",
+          "kind": "aggregate",
+          "label": "Candidate and lesson",
+          "entityRef": null
+        },
+        {
+          "id": "cluster:uses",
+          "kind": "aggregate",
+          "label": "Later agent tasks",
+          "entityRef": null
+        }
+      ],
+      "events": [],
+      "summary": {
+        "loadedNodeCount": 2,
+        "loadedEdgeCount": 1,
+        "partial": false,
+        "truncatedDomains": [],
+        "notice": "Descriptive figures from production activity. Tasks were not randomised and lesson versions change, so an association here is not evidence that a lesson caused or prevented anything; controlled comparisons belong in Agent Lab."
+      }
+    },
+    "sourceReferences": [
+      {
+        "kind": "lesson_version",
+        "id": "01a1b824-8ccc-7060-b52f-b33a0a05dc91",
+        "digest": "sha256:7d45f2dac3a6964416bcff74938a646234cbb18bcd5619740fd26809b7beb990",
+        "observedAt": null,
+        "receivedAt": null,
+        "pinUntil": "2027-11-07T22:32:45.789166Z"
+      }
+    ],
+    "coverage": {
+      "complete": true,
+      "partialReasons": [],
+      "loadedNodeCount": 2,
+      "loadedEdgeCount": 1
+    },
+    "projection": {
+      "entities": [
+        {
+          "ref": {
+            "type": "finding",
+            "id": "01a1b824-8c80-7302-94b8-202b9c70d0d2"
+          },
+          "label": "vulnerability:CVE-2025-22222",
+          "state": "active",
+          "riskBand": null,
+          "risk": null
+        },
+        {
+          "ref": {
+            "type": "lesson_version",
+            "id": "01a1b824-8ccc-7060-b52f-b33a0a05dc91"
+          },
+          "label": "SEC-DEPS-001 v1",
+          "state": "active",
+          "riskBand": null,
+          "risk": null
+        }
+      ],
+      "relations": [
+        {
+          "source": {
+            "type": "lesson_version",
+            "id": "01a1b824-8ccc-7060-b52f-b33a0a05dc91"
+          },
+          "target": {
+            "type": "finding",
+            "id": "01a1b824-8c80-7302-94b8-202b9c70d0d2"
+          },
+          "kind": "derived_from"
+        }
+      ]
+    },
+    "semantics": {
+      "mode": "captured_projection",
+      "asOfReconstruction": false,
+      "sourceRawEvidenceAvailability": "not_checked",
+      "riskRecalculated": false
+    }
+  }
+}

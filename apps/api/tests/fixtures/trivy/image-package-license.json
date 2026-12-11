@@ -1,0 +1,24 @@
+{
+  "SchemaVersion": 2,
+  "Trivy": {
+    "Version": "0.57.1"
+  },
+  "ArtifactName": "registry.example.invalid/acme/payment-api:1.4.0",
+  "ArtifactType": "container_image",
+  "Results": [
+    {
+      "Target": "registry.example.invalid/acme/payment-api:1.4.0",
+      "Class": "license",
+      "Type": "python",
+      "Licenses": [
+        {
+          "Severity": "LOW",
+          "Category": "notice",
+          "PkgName": "example-package",
+          "Name": "MIT",
+          "Link": "https://spdx.org/licenses/MIT.html"
+        }
+      ]
+    }
+  ]
+}

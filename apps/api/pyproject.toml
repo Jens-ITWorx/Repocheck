@@ -1,0 +1,36 @@
+[build-system]
+requires = ["hatchling==1.32.4"]
+build-backend = "hatchling.build"
+
+[project]
+name = "repocheck-api"
+version = "0.1.0.dev0"
+description = "Repocheck API"
+requires-python = ">=3.14,<3.15"
+dependencies = [
+  "alembic>=1.20,<1.21",
+  "boto3>=1.42,<2",
+  "fastapi[standard]>=0.141.1,<0.142",
+  "httpx==0.28.1",
+  "PyJWT[crypto]==2.15.1",
+  "psycopg[binary]>=3.3.6,<3.4",
+  "redis==8.1.0",
+  "sqlalchemy>=2.1.1,<2.2",
+]
+
+[project.optional-dependencies]
+dev = [
+  "boto3-stubs[s3]>=1.42,<2",
+  "httpx>=0.28,<0.29",
+  "pytest>=8.4,<9",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/repocheck_api"]
+
+[tool.hatch.build.targets.wheel.force-include]
+migrations = "repocheck_api/_migrations"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

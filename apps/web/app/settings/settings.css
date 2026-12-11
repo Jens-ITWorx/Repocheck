@@ -1,0 +1,491 @@
+/* Settings hub: section navigation, cards, forms and the policy matrix. */
+@layer components {
+  .settings-layout {
+    display: grid;
+    grid-template-columns: minmax(200px, 250px) minmax(0, 1fr);
+    align-items: start;
+    gap: 28px;
+  }
+
+  .settings-nav {
+    position: sticky;
+    top: 84px;
+    display: grid;
+    gap: 16px;
+  }
+
+  .settings-nav__group { display: grid; gap: 2px; }
+  .settings-nav__group p {
+    margin: 0 0 4px;
+    color: var(--vw-text-secondary);
+    padding-inline: 8px;
+    font-size: 0.875rem;
+  }
+
+  .settings-nav__item {
+    display: block;
+    border: 1px solid transparent;
+    border-radius: var(--vw-radius-sm);
+    padding: 6px 8px;
+    background: none;
+    color: var(--vw-text-secondary);
+    text-align: left;
+    text-decoration: none;
+  }
+
+  .settings-nav__item:hover {
+    background: var(--vw-bg-surface-1);
+  }
+
+  .settings-nav__item--active {
+    border-color: color-mix(in srgb, var(--vw-flow-telemetry) 40%, var(--vw-border-subtle));
+    background: color-mix(in srgb, var(--vw-flow-telemetry) 9%, var(--vw-bg-surface-1));
+    color: var(--vw-text-primary);
+  }
+
+  .settings-content {
+    display: grid;
+    gap: 20px;
+    min-width: 0;
+  }
+  .settings-layout .settings-section-picker { display: none; }
+  .settings-section-heading { display: grid; gap: 4px; }
+  .settings-disclosure {
+    min-width: 0;
+    padding: 12px 16px;
+    border: 1px solid var(--vw-border-subtle);
+    background: var(--vw-bg-surface-1);
+    overflow-wrap: anywhere;
+  }
+  .settings-disclosure > summary { cursor: pointer; font-weight: 650; padding-block: 4px; }
+  .settings-disclosure[open] > summary { margin-bottom: 12px; }
+  .settings-capabilities { margin-block: 12px; }
+  .settings-capabilities h3 { margin-bottom: 4px; font-size: 1rem; }
+
+  .settings-card {
+    display: grid;
+    gap: 18px;
+    border: 1px solid var(--vw-border-subtle);
+    border-radius: var(--vw-radius-md);
+    padding: 20px 22px;
+    background: var(--vw-bg-surface-1);
+  }
+
+  .settings-card__heading {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+  }
+
+  .settings-card__heading h2 {
+    font-size: 1.05rem;
+  }
+
+  .settings-card__heading p {
+    max-width: 70ch;
+    margin-top: 4px;
+    font-size: 12.5px;
+  }
+
+  .settings-facts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1px;
+    overflow: hidden;
+    border: 1px solid var(--vw-border-subtle);
+    border-radius: var(--vw-radius-md);
+    background: var(--vw-border-subtle);
+  }
+
+  .settings-facts > div {
+    display: grid;
+    flex: 1 1 180px;
+    gap: 4px;
+    padding: 14px 16px;
+    background: var(--vw-bg-surface-1);
+  }
+
+  .settings-facts span {
+    color: var(--vw-text-muted);
+    font-size: 10px;
+    font-weight: 650;
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+  }
+
+  .switch-list {
+    display: grid;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .switch-row {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    border-top: 1px solid var(--vw-border-subtle);
+    padding: 11px 0;
+  }
+
+  .switch-row:first-child {
+    border-top: 0;
+  }
+
+  .switch-row__text {
+    display: grid;
+    flex: 1 1 auto;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .switch-row__text strong {
+    font-size: 13px;
+    font-weight: 560;
+  }
+
+  .switch-row__text code {
+    color: var(--vw-text-muted);
+    font-size: 11px;
+  }
+
+  .switch-indicator {
+    width: 9px;
+    height: 9px;
+    flex: 0 0 auto;
+    border-radius: 50%;
+    background: var(--vw-state-offline);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--vw-state-offline) 20%, transparent);
+  }
+
+  .switch-indicator--on {
+    background: var(--vw-state-verified);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--vw-state-verified) 22%, transparent);
+  }
+
+  .settings-form {
+    display: grid;
+    gap: 16px;
+  }
+
+  .settings-form__row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px;
+  }
+
+  .settings-form__row > .field {
+    flex: 1 1 160px;
+  }
+
+  .settings-form__wide {
+    flex-grow: 3 !important;
+  }
+
+  .settings-form__footer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 10px;
+  }
+
+  .checkbox-line {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin-right: auto;
+    color: var(--vw-text-secondary);
+  }
+
+  .code-input {
+    font-family: var(--vw-font-mono);
+    font-size: 12px;
+    resize: vertical;
+  }
+
+  .field--inline {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .field--inline input {
+    width: 7rem;
+  }
+
+  .scope-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr));
+    gap: 8px;
+    margin: 0;
+    border: 0;
+    padding: 0;
+  }
+
+  .scope-grid legend {
+    margin-bottom: 8px;
+    color: var(--vw-text-muted);
+    font-size: 11px;
+    font-weight: 650;
+  }
+
+  .scope-option {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    border: 1px solid var(--vw-border-subtle);
+    border-radius: var(--vw-radius-sm);
+    padding: 10px 12px;
+    background: var(--vw-bg-surface-2);
+    cursor: pointer;
+  }
+
+  .scope-option:has(input:checked) {
+    border-color: color-mix(in srgb, var(--vw-flow-telemetry) 55%, var(--vw-border-subtle));
+    background: color-mix(in srgb, var(--vw-flow-telemetry) 10%, var(--vw-bg-surface-2));
+  }
+
+  .scope-option span {
+    display: grid;
+    gap: 2px;
+  }
+
+  .scope-option small {
+    color: var(--vw-text-muted);
+    font-size: 11px;
+  }
+
+  .scope-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  .scope-chips code {
+    border-radius: var(--vw-radius-sm);
+    padding: 1px 6px;
+    background: var(--vw-bg-surface-2);
+    font-size: 11px;
+  }
+
+  .settings-actions {
+    white-space: nowrap;
+  }
+
+  .settings-actions .button + .button {
+    margin-left: 6px;
+  }
+
+  .token-reveal {
+    display: grid;
+    gap: 10px;
+    border: 1px solid color-mix(in srgb, var(--vw-state-warning) 55%, var(--vw-border-subtle));
+    border-radius: var(--vw-radius-md);
+    padding: 16px 18px;
+    background: color-mix(in srgb, var(--vw-state-warning) 8%, var(--vw-bg-surface-1));
+  }
+
+  .token-reveal__value {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .token-reveal__value code {
+    flex: 1 1 auto;
+    overflow-x: auto;
+    border-radius: var(--vw-radius-sm);
+    padding: 8px 10px;
+    background: var(--vw-bg-canvas);
+    white-space: nowrap;
+  }
+
+  .token-reveal > .button {
+    justify-self: start;
+  }
+
+  .settings-notice {
+    border: 1px solid var(--vw-border-subtle);
+    border-radius: var(--vw-radius-sm);
+    padding: 10px 14px;
+    background: var(--vw-bg-surface-1);
+    color: var(--vw-text-secondary);
+  }
+
+  .settings-notice--ok {
+    border-color: color-mix(in srgb, var(--vw-state-verified) 50%, var(--vw-border-subtle));
+  }
+
+  .settings-notice--error {
+    border-color: color-mix(in srgb, var(--vw-risk-severe) 55%, var(--vw-border-subtle));
+    color: var(--vw-text-primary);
+  }
+
+  .settings-problems {
+    margin: 0;
+    padding-left: 18px;
+    color: var(--vw-state-warning);
+    font-size: 12.5px;
+  }
+
+  .policy-matrix td,
+  .policy-matrix thead th:not(:first-child) {
+    text-align: center;
+  }
+
+  .effect-choice {
+    display: inline-grid;
+    width: 30px;
+    height: 30px;
+    place-items: center;
+    border: 1px solid var(--vw-border-subtle);
+    border-radius: var(--vw-radius-sm);
+    cursor: pointer;
+  }
+
+  .effect-choice input {
+    margin: 0;
+    accent-color: var(--vw-flow-telemetry);
+  }
+
+  .effect-choice--warn:has(input:checked) {
+    border-color: var(--vw-state-warning);
+    background: color-mix(in srgb, var(--vw-state-warning) 18%, transparent);
+  }
+
+  .effect-choice--block:has(input:checked) {
+    border-color: var(--vw-risk-severe);
+    background: color-mix(in srgb, var(--vw-risk-severe) 18%, transparent);
+  }
+
+  .effect-choice--off:has(input:checked) {
+    border-color: var(--vw-border-strong);
+    background: var(--vw-bg-surface-2);
+  }
+
+  .sla-projects {
+    display: grid;
+    gap: 0;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .sla-project {
+    display: grid;
+    gap: 12px;
+    border-top: 1px solid var(--vw-border-subtle);
+    padding: 14px 0;
+  }
+
+  .sla-project:first-child {
+    border-top: 0;
+  }
+
+  .sla-project__summary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 14px;
+  }
+
+  .sla-project__summary > div {
+    flex: 1 1 200px;
+  }
+
+  .sla-bands {
+    display: flex;
+    gap: 6px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .sla-band {
+    display: grid;
+    min-width: 66px;
+    border-top: 3px solid var(--vw-border-strong);
+    border-radius: var(--vw-radius-sm);
+    padding: 5px 8px;
+    background: var(--vw-bg-surface-2);
+    font-size: 11px;
+  }
+
+  .sla-band span {
+    color: var(--vw-text-muted);
+  }
+
+  .sla-band--immediate { border-top-color: var(--vw-risk-immediate); }
+  .sla-band--severe { border-top-color: var(--vw-risk-severe); }
+  .sla-band--high { border-top-color: var(--vw-risk-high); }
+  .sla-band--moderate { border-top-color: var(--vw-risk-moderate); }
+  .sla-band--low { border-top-color: var(--vw-risk-low); }
+
+  .theme-options {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+    gap: 12px;
+    margin: 0;
+    border: 0;
+    padding: 0;
+  }
+
+  .theme-option {
+    display: grid;
+    gap: 12px;
+    border: 1px solid var(--vw-border-subtle);
+    border-radius: var(--vw-radius-sm);
+    padding: 14px;
+    background: var(--vw-bg-surface-2);
+    cursor: pointer;
+  }
+
+  .theme-option input {
+    position: absolute;
+    opacity: 0;
+  }
+
+  .theme-option:has(input:focus-visible) {
+    outline: 2px solid var(--vw-flow-telemetry);
+    outline-offset: 2px;
+  }
+
+  .theme-option--selected {
+    border-color: var(--vw-flow-telemetry);
+  }
+
+  .theme-option span:last-child {
+    display: grid;
+    gap: 2px;
+  }
+
+  .theme-option small {
+    color: var(--vw-text-muted);
+  }
+
+  .theme-option__swatch {
+    height: 64px;
+    border: 1px solid var(--vw-border-subtle);
+    border-radius: var(--vw-radius-sm);
+    background: linear-gradient(135deg, #0c1117 0 50%, #f3f6f8 50% 100%);
+  }
+
+  .theme-option--light .theme-option__swatch {
+    background: linear-gradient(180deg, #ffffff 0 30%, #edf2f5 30% 100%);
+  }
+
+  .theme-option--dark .theme-option__swatch {
+    background: linear-gradient(180deg, #111922 0 30%, #0c1117 30% 100%);
+  }
+
+  @media (max-width: 960px) {
+    .settings-layout {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 16px;
+    }
+    .settings-nav { display: none; }
+    .settings-layout .settings-section-picker { display: grid; }
+  }
+}

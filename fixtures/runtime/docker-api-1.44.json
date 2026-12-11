@@ -1,0 +1,21 @@
+{
+  "version": {"Version":"29.5.1","ApiVersion":"1.53","MinAPIVersion":"1.44","Components":[{"Details":{"secret":"DO_NOT_EXPORT"}}]},
+  "containers": [{
+    "Id":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "Names":["/web","/linked/web"],
+    "Image":"registry.example/web:latest",
+    "ImageID":"sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "State":"running","Created":1794045600,
+    "Command":"DO_NOT_EXPORT",
+    "Labels":{"com.docker.compose.project":"platform","com.docker.compose.service":"web","com.docker.compose.project.working_dir":"DO_NOT_EXPORT","private.token":"DO_NOT_EXPORT"},
+    "Ports":[{"PrivatePort":8080,"PublicPort":8443,"IP":"0:0:0:0:0:0:0:0","Type":"tcp"},{"PrivatePort":53,"Type":"udp"}],
+    "NetworkSettings":{"Networks":{"platform_default":{"IPAddress":"DO_NOT_EXPORT","MacAddress":"DO_NOT_EXPORT"}}},
+    "Mounts":[{"Source":"DO_NOT_EXPORT"}],"Env":["TOKEN=DO_NOT_EXPORT"],"Status":"DO_NOT_EXPORT"
+  }],
+  "images": [{
+    "Id":"sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "RepoTags":["registry.example/web:latest","registry.example/web:stable"],
+    "RepoDigests":["registry.example/web@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"],
+    "Created":1794045600,"Labels":{"secret":"DO_NOT_EXPORT"},"Config":{"Env":["DO_NOT_EXPORT"]}
+  }]
+}

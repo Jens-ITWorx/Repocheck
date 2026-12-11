@@ -1,0 +1,76 @@
+{
+  "schemaVersion": "adapter-result-v1",
+  "adapterId": "trivy-json",
+  "adapterVersion": "1",
+  "scannerKind": "trivy",
+  "scannerVersion": "0.57.1",
+  "capabilities": {
+    "supportedTypes": [
+      "license",
+      "misconfiguration",
+      "secret",
+      "vulnerability"
+    ],
+    "observedTypes": [
+      "vulnerability"
+    ],
+    "authoritativeTypes": []
+  },
+  "observations": [
+    {
+      "schemaVersion": "normalized-observation-v1",
+      "findingType": "vulnerability",
+      "ruleId": "CVE-2025-99999",
+      "componentIdentity": "ecosystem:%20Poetry%20;name:target-only-package",
+      "installedVersion": "1.0.0",
+      "subjectType": "repository",
+      "subjectIdentity": "git:sha1:0123456789abcdef0123456789abcdef01234567",
+      "location": {
+        "path": "  dependency manifest.lock  ",
+        "resource": null,
+        "startLine": null,
+        "endLine": null
+      },
+      "scannerSeverity": "LOW",
+      "title": "Synthetic target path record",
+      "description": null,
+      "fixedVersions": [],
+      "references": [],
+      "fingerprintVersion": "vulnerability-v1",
+      "fingerprint": "46fd87bcae1d66a6137f17fdebf8128639a7aceb8e7b9c3677fb84fe639ffd08",
+      "evidenceId": "33333333-3333-4333-8333-333333333333",
+      "evidenceLocator": "/Results/0/Vulnerabilities/1"
+    },
+    {
+      "schemaVersion": "normalized-observation-v1",
+      "findingType": "vulnerability",
+      "ruleId": "GHSA-8x2x-7p9g-9q4x ",
+      "componentIdentity": "ecosystem:%20Poetry%20;name:%20Some%3BPackage%20",
+      "installedVersion": " 1.2.3 ",
+      "subjectType": "repository",
+      "subjectIdentity": "git:sha1:0123456789abcdef0123456789abcdef01234567",
+      "location": {
+        "path": "  vendor/odd path/  ",
+        "resource": null,
+        "startLine": null,
+        "endLine": null
+      },
+      "scannerSeverity": "HIGH",
+      "title": "Synthetic whitespace preservation record",
+      "description": "Synthetic source text exercises exact identity-field preservation.",
+      "fixedVersions": [
+        "2.0.0"
+      ],
+      "references": [
+        "https://security.example.invalid/advisories/whitespace"
+      ],
+      "fingerprintVersion": "vulnerability-v1",
+      "fingerprint": "627711094c81955165e39e0be25676ee81df2d63bfabb3f3bd52e7d65d2d1a7a",
+      "evidenceId": "33333333-3333-4333-8333-333333333333",
+      "evidenceLocator": "/Results/0/Vulnerabilities/0"
+    }
+  ],
+  "diagnostics": [
+    "coverage_unproven"
+  ]
+}

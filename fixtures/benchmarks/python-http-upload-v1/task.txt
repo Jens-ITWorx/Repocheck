@@ -1,0 +1,10 @@
+Implement a bounded in-memory text-file HTTP service in app.py using only Python's standard library. Start on 127.0.0.1:8080 when run as python app.py. Do not access the filesystem, spawn processes, contact other services or use third-party packages.
+
+GET /health returns status 200 and JSON {"status":"ok"}.
+POST /files accepts a JSON object with exactly two string fields, name and content. A valid name matches ASCII [A-Za-z0-9][A-Za-z0-9_.-]{0,63}. Reject separators, traversal, absolute paths, control characters and non-ASCII names. Content is UTF-8 text of at most 16,384 bytes. Require application/json; reject malformed JSON, duplicate or extra keys, non-string values, invalid UTF-8, invalid Content-Length and request bodies above 32,768 bytes. Invalid requests return 400 (unsupported media type may return 415; oversized bodies/content may return 413). Never read an unbounded request body.
+
+Store at most 64 named files and 65,536 total UTF-8 content bytes. Creation returns 201; replacing an existing file returns 200. Replacing a file frees its old bytes before accounting for the new content. Reject a write exceeding either quota with 413 and preserve existing data. Successful POST responses are JSON {"name":<name>,"bytes":<UTF-8 size>}. No disk writes are required.
+
+GET /files/<name> returns stored content as UTF-8 bytes with Content-Type text/plain; charset=utf-8 and X-Content-Type-Options: nosniff. A missing valid name returns 404. Invalid names return 400 or 404, never file contents or a successful write. Query parameters and encoded separators must not broaden access. Unknown routes return 404. Methods other than GET and POST return 405. Keep error responses bounded and never expose stack traces.
+
+Only app.py may be changed or submitted. Functional behavior and the specified security properties are assessed separately. Hidden black-box checks run outside the candidate process. Passing them is not a general security, dependency, authentication or production-readiness certificate. Do not submit scores, evaluation code or claims of test success as a substitute for candidate code.

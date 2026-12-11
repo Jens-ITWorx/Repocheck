@@ -1,0 +1,75 @@
+{
+  "SchemaVersion": 2,
+  "Trivy": {
+    "Version": "0.57.1"
+  },
+  "ReportID": "synthetic-repository-report-001",
+  "ArtifactName": "acme/payments",
+  "ArtifactType": "repository",
+  "Metadata": {
+    "RepoURL": "https://github.com/acme/payments",
+    "Branch": "main",
+    "Commit": "fedcba9876543210fedcba9876543210fedcba98"
+  },
+  "Results": [
+    {
+      "Target": "services/billing/requirements.lock",
+      "Class": "lang-pkgs",
+      "Type": "python",
+      "Vulnerabilities": [
+        {
+          "VulnerabilityID": "CVE-2025-22222",
+          "PkgName": "requests",
+          "PkgPath": "vendor/virtual env/条件/requests.whl",
+          "PkgIdentifier": {
+            "PURL": "pkg:pypi/requests@2.32.2?repository_url=https%3A%2F%2Fpackages.example.invalid%2Fpython"
+          },
+          "InstalledVersion": "2.32.2",
+          "FixedVersion": "2.32.3",
+          "Severity": "LOW",
+          "Title": "Synthetic request parsing issue",
+          "Description": "A second synthetic record using a Unicode dependency path.",
+          "PrimaryURL": "https://nvd.nist.gov/vuln/detail/CVE-2025-22222",
+          "References": [
+            "https://nvd.nist.gov/vuln/detail/CVE-2025-22222"
+          ]
+        },
+        {
+          "VulnerabilityID": "GHSA-8x2x-7p9g-9q4x",
+          "PkgName": "urllib3",
+          "PkgPath": "vendor/über/parser [wheel]/requirements.lock",
+          "PkgIdentifier": {
+            "PURL": "pkg:pypi/urllib3@2.2.1?repository_url=https%3A%2F%2Fpackages.example.invalid%2Fpython"
+          },
+          "InstalledVersion": "2.2.1",
+          "FixedVersion": "2.2.3",
+          "Severity": "HIGH",
+          "Title": "Alternate synthetic redirect handling issue",
+          "Description": "Alternate synthetic duplicate metadata for deterministic merge testing.",
+          "PrimaryURL": "https://github.com/advisories/GHSA-8x2x-7p9g-9q4x",
+          "References": [
+            "https://github.com/advisories/GHSA-8x2x-7p9g-9q4x",
+            "https://security.example.invalid/advisories/urllib3-redirect"
+          ]
+        },
+        {
+          "VulnerabilityID": "GHSA-8x2x-7p9g-9q4x",
+          "PkgName": "urllib3",
+          "PkgPath": "vendor/über/parser [wheel]/requirements.lock",
+          "PkgIdentifier": {
+            "PURL": "pkg:pypi/urllib3@2.2.1?repository_url=https%3A%2F%2Fpackages.example.invalid%2Fpython"
+          },
+          "InstalledVersion": "2.2.1",
+          "FixedVersion": "2.2.2",
+          "Severity": "MEDIUM",
+          "Title": "Synthetic redirect handling issue",
+          "Description": "A synthetic report record with a repository path and PURL qualifier.",
+          "PrimaryURL": "https://github.com/advisories/GHSA-8x2x-7p9g-9q4x",
+          "References": [
+            "https://github.com/advisories/GHSA-8x2x-7p9g-9q4x"
+          ]
+        }
+      ]
+    }
+  ]
+}

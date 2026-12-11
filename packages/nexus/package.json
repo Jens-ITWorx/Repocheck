@@ -1,0 +1,13 @@
+{
+  "name": "@repocheck/nexus",
+  "private": true,
+  "version": "0.1.0-dev",
+  "type": "module",
+  "exports": {
+    "./types": "./src/types.ts",
+    "./scene": "./src/scene.ts",
+    "./selection": "./src/selection.ts",
+    "./layout": "./src/layout.ts",
+    "./fixtures": "./src/fixtures.ts"
+  }
+}

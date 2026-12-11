@@ -1,0 +1,79 @@
+{
+  "schemaVersion": "vulnweave-trivy-dogfood-v1",
+  "sourceLabel": "vulnweave",
+  "subjectType": "repository",
+  "scopeMode": "whole_subject",
+  "scannerVersion": "0.75.0",
+  "scannerSourceCommit": "591e9799316a602e703f0b484f6c6d7b234ec8f3",
+  "releaseArchive": {
+    "fileName": "trivy_0.75.0_Linux-64bit.tar.gz",
+    "sizeBytes": 51704231,
+    "sha256": "c6e65abddb348e25f10549df887045629cf28cc72453cd1c63acb717316b3f3f",
+    "url": "https://github.com/aquasecurity/trivy/releases/download/v0.75.0/trivy_0.75.0_Linux-64bit.tar.gz"
+  },
+  "checksumsAsset": {
+    "fileName": "trivy_0.75.0_checksums.txt",
+    "sizeBytes": 2121,
+    "sha256": "43a87485d39b60dae55cb1a14725dddd612040c0b1ec4caa88948c07d6c06219",
+    "url": "https://github.com/aquasecurity/trivy/releases/download/v0.75.0/trivy_0.75.0_checksums.txt"
+  },
+  "allowedDownloadHosts": [
+    "github.com",
+    "release-assets.githubusercontent.com"
+  ],
+  "enabledScanners": [
+    "vuln",
+    "misconfig",
+    "secret",
+    "license"
+  ],
+  "enabledAnalyzers": [
+    "vulnerability_os",
+    "vulnerability_library",
+    "misconfiguration_config",
+    "secret_filesystem",
+    "license_package",
+    "license_file"
+  ],
+  "misconfigurationScanners": [
+    "ansible",
+    "azure-arm",
+    "cloudformation",
+    "dockerfile",
+    "helm",
+    "kubernetes",
+    "terraform",
+    "terraformplan-json",
+    "terraformplan-snapshot"
+  ],
+  "includeDevDependencies": true,
+  "licenseFull": true,
+  "ignoreFileMode": "disabled",
+  "secretConfigMode": "disabled",
+  "trivyConfigMode": "disabled",
+  "externalConfigMode": "default_full",
+  "filters": {
+    "includePaths": [],
+    "excludePaths": [],
+    "excludedRuleIds": [],
+    "excludedPackageIds": [],
+    "severityAllowlist": null,
+    "ignoreUnfixed": false,
+    "ignorePolicyDigest": null
+  },
+  "database": {
+    "vulnerabilityRepository": "ghcr.io/aquasecurity/trivy-db:2",
+    "javaRepository": "ghcr.io/aquasecurity/trivy-java-db:1",
+    "metadataMaximumBytes": 16384,
+    "databaseMaximumBytes": 2147483648
+  },
+  "limits": {
+    "downloadTimeoutSeconds": 60,
+    "processTimeoutSeconds": 900,
+    "gitTimeoutSeconds": 60,
+    "maximumProcessOutputBytes": 65536,
+    "maximumSourceArchiveBytes": 536870912,
+    "maximumExpandedArchiveBytes": 1073741824,
+    "maximumReportBytes": 104857600
+  }
+}

@@ -1,0 +1,53 @@
+{
+  "schemaVersion": "adapter-result-v1",
+  "adapterId": "trivy-json",
+  "adapterVersion": "1",
+  "scannerKind": "trivy",
+  "scannerVersion": "0.57.1",
+  "capabilities": {
+    "supportedTypes": [
+      "license",
+      "misconfiguration",
+      "secret",
+      "vulnerability"
+    ],
+    "observedTypes": [
+      "vulnerability"
+    ],
+    "authoritativeTypes": []
+  },
+  "observations": [
+    {
+      "schemaVersion": "normalized-observation-v1",
+      "findingType": "vulnerability",
+      "ruleId": "CVE-2025-12345",
+      "componentIdentity": "purl:pkg:deb/debian/openssl@3.0.14-1~deb12u1?arch=amd64&distro=debian-12",
+      "installedVersion": "3.0.14-1~deb12u1",
+      "subjectType": "image",
+      "subjectIdentity": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "location": {
+        "path": null,
+        "resource": null,
+        "startLine": null,
+        "endLine": null
+      },
+      "scannerSeverity": "HIGH",
+      "title": "Synthetic OpenSSL bounds issue",
+      "description": "A synthetic report record used to exercise image package normalization.",
+      "fixedVersions": [
+        "3.0.14-1~deb12u2"
+      ],
+      "references": [
+        "https://nvd.nist.gov/vuln/detail/CVE-2025-12345",
+        "https://security-tracker.debian.org/tracker/CVE-2025-12345"
+      ],
+      "fingerprintVersion": "vulnerability-v1",
+      "fingerprint": "ce95c7ad5797af28099c49afbdc0fcf4201f036345971c28486f9119e54a2cbf",
+      "evidenceId": "33333333-3333-4333-8333-333333333333",
+      "evidenceLocator": "/Results/0/Vulnerabilities/0"
+    }
+  ],
+  "diagnostics": [
+    "coverage_unproven"
+  ]
+}

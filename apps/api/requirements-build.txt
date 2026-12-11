@@ -1,0 +1,3 @@
+hatchling==1.32.4
+# Hatchling's editable-wheel hook requires this during local/CI validation.
+editables==0.6

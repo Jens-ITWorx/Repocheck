@@ -1,0 +1,9 @@
+# Disposable managed services must not restart after a runner or host recovery.
+# The development composition deliberately has a different lifecycle.
+services:
+  postgres:
+    restart: "no"
+  minio:
+    restart: "no"
+  redis:
+    restart: "no"

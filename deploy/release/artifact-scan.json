@@ -1,0 +1,87 @@
+{
+  "schemaVersion": "vulnweave-release-artifacts-v1",
+  "supportedPlatforms": [
+    "linux/amd64",
+    "linux/arm64"
+  ],
+  "imageScanners": [
+    "vuln",
+    "misconfig",
+    "secret",
+    "license"
+  ],
+  "imageConfigScanners": [
+    "misconfig",
+    "secret"
+  ],
+  "sbomScanners": [
+    "vuln"
+  ],
+  "misconfigurationScanners": [
+    "ansible",
+    "azure-arm",
+    "cloudformation",
+    "dockerfile",
+    "helm",
+    "kubernetes",
+    "terraform",
+    "terraformplan-json",
+    "terraformplan-snapshot"
+  ],
+  "limits": {
+    "dockerTimeoutSeconds": 1800,
+    "maximumDockerOutputBytes": 65536,
+    "maximumImageArchiveBytes": 1073741824,
+    "maximumTotalImageArchiveBytes": 3221225472,
+    "maximumTarMembers": 100000,
+    "maximumConfigBytes": 16777216,
+    "maximumReportBytes": 104857600,
+    "maximumReportItems": 1000000
+  },
+  "images": [
+    {
+      "name": "api",
+      "kind": "source-built",
+      "composeService": "api",
+      "context": "apps/api",
+      "dockerfile": "Dockerfile"
+    },
+    {
+      "name": "worker",
+      "kind": "source-built",
+      "composeService": "worker",
+      "context": ".",
+      "dockerfile": "services/worker/Dockerfile"
+    },
+    {
+      "name": "web",
+      "kind": "source-built",
+      "composeService": "web",
+      "context": ".",
+      "dockerfile": "apps/web/Dockerfile"
+    },
+    {
+      "name": "minio",
+      "kind": "source-built",
+      "composeService": "minio",
+      "context": "deploy/minio",
+      "dockerfile": "Dockerfile",
+      "preservedUpstreamRevision": "9e49d5e7a648f00e26f2246f4dc28e6b07f8c84a",
+      "preservedUpstreamArchiveSha256": "45521908307306e925c98d629e1c17d78c8b72b6ee242b1bfb1409f7d8ee5841"
+    },
+    {
+      "name": "postgres",
+      "kind": "source-built",
+      "composeService": "postgres",
+      "context": "deploy/postgres",
+      "dockerfile": "Dockerfile"
+    },
+    {
+      "name": "redis",
+      "kind": "source-built",
+      "composeService": "redis",
+      "context": "deploy/redis",
+      "dockerfile": "Dockerfile"
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+[build-system]
+requires = ["hatchling>=1.27,<2"]
+build-backend = "hatchling.build"
+
+[project]
+name = "repocheck-collector"
+dynamic = ["version"]
+description = "Bounded Repocheck runtime collector"
+requires-python = ">=3.14,<3.15"
+
+[tool.hatch.version]
+path = "src/repocheck_collector/__init__.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/repocheck_collector"]

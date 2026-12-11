@@ -1,0 +1,26 @@
+{
+  "SchemaVersion": 2,
+  "Trivy": {
+    "Version": "0.57.1"
+  },
+  "Results": [
+    {
+      "Target": "deploy/service.yaml",
+      "Class": "config",
+      "Type": "kubernetes",
+      "Misconfigurations": [
+        {
+          "ID": "AVD-KSV-0999",
+          "Title": "Synthetic unknown status",
+          "Severity": "HIGH",
+          "Status": "MAYBE",
+          "CauseMetadata": {
+            "Resource": "Deployment/api",
+            "StartLine": 7,
+            "EndLine": 8
+          }
+        }
+      ]
+    }
+  ]
+}

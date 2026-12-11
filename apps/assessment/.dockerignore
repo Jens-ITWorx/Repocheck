@@ -1,0 +1,6 @@
+*
+!pyproject.toml
+!src/
+!src/**
+!offline-cache/
+!offline-cache/**

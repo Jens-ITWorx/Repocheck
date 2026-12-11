@@ -1,0 +1,50 @@
+{
+  "schemaVersion": "adapter-result-v1",
+  "adapterId": "trivy-json",
+  "adapterVersion": "1",
+  "scannerKind": "trivy",
+  "scannerVersion": "0.57.1",
+  "capabilities": {
+    "supportedTypes": [
+      "license",
+      "misconfiguration",
+      "secret",
+      "vulnerability"
+    ],
+    "observedTypes": [
+      "license"
+    ],
+    "authoritativeTypes": []
+  },
+  "observations": [
+    {
+      "schemaVersion": "normalized-observation-v1",
+      "findingType": "license",
+      "ruleId": "MIT",
+      "componentIdentity": "ecosystem:python;name:example-package",
+      "installedVersion": null,
+      "subjectType": "image",
+      "subjectIdentity": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "location": {
+        "path": null,
+        "resource": null,
+        "startLine": null,
+        "endLine": null
+      },
+      "scannerSeverity": "LOW",
+      "title": "MIT",
+      "description": null,
+      "fixedVersions": [],
+      "references": [
+        "https://spdx.org/licenses/MIT.html"
+      ],
+      "fingerprintVersion": "license-v1",
+      "fingerprint": "9d8250a86382edf0fafa8150058f7c19037b55e9e49984e15aed1da84436054d",
+      "evidenceId": "33333333-3333-4333-8333-333333333333",
+      "evidenceLocator": "/Results/0/Licenses/0"
+    }
+  ],
+  "diagnostics": [
+    "coverage_unproven"
+  ]
+}

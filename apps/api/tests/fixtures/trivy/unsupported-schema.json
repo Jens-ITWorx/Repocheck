@@ -1,0 +1,9 @@
+{
+  "SchemaVersion": 3,
+  "Trivy": {
+    "Version": "0.57.1"
+  },
+  "ArtifactName": "acme/future-report",
+  "ArtifactType": "repository",
+  "Results": []
+}

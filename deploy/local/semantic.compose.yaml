@@ -1,0 +1,63 @@
+# Explicit local-development overlay only. Never use it in a production deployment.
+# docker compose -f compose.yaml -f deploy/local/semantic.compose.yaml up --build
+services:
+  postgres:
+    image: vulnweave-postgres-semantic:local
+    build:
+      context: .
+      dockerfile: deploy/local/Dockerfile.postgres-semantic
+    pull_policy: build
+
+  embedder:
+    image: vulnweave-embedder:local
+    build:
+      context: .
+      dockerfile: services/embedder/Dockerfile
+    pull_policy: build
+    user: "10001:10001"
+    init: true
+    read_only: true
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 128
+    mem_limit: 1g
+    memswap_limit: 1g
+    cpus: 1
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,noexec,size=64m,uid=10001,gid=10001,mode=0700
+    environment:
+      EMBEDDER_THREADS: "1"
+      OMP_NUM_THREADS: "1"
+      OPENBLAS_NUM_THREADS: "1"
+      HF_HUB_OFFLINE: "1"
+      TRANSFORMERS_OFFLINE: "1"
+    networks: [semantic]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/healthz', timeout=4)"]
+      interval: 30s
+      timeout: 5s
+      start_period: 60s
+      retries: 3
+    restart: unless-stopped
+
+  api:
+    environment:
+      REPOCHECK_SEMANTIC_SEARCH: ${REPOCHECK_SEMANTIC_SEARCH:-true}
+      REPOCHECK_EMBEDDER_URL: http://embedder:8080
+    networks: [default, semantic]
+    depends_on:
+      embedder:
+        condition: service_healthy
+
+  worker:
+    environment:
+      REPOCHECK_SEMANTIC_SEARCH: ${REPOCHECK_SEMANTIC_SEARCH:-true}
+      REPOCHECK_EMBEDDER_URL: http://embedder:8080
+    networks: [default, semantic]
+    depends_on:
+      embedder:
+        condition: service_healthy
+
+networks:
+  semantic:
+    internal: true

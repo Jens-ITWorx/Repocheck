@@ -1,0 +1,24 @@
+# Optional local L02 image. Reuse the approved source recipe from
+# feat/l02-pgvector-image, retaining the current PostgreSQL runtime hardening.
+FROM postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873 AS pgvector
+
+ARG PGVECTOR_VERSION=0.8.7
+ARG PGVECTOR_SHA256=cac0b10c360f05b2d521200105ba3697e773d4cd3731f5a915a7e37ebe0bea85
+RUN apk add --no-cache --virtual .build build-base curl \
+    && curl -fsSL -o /tmp/pgvector.tar.gz "https://github.com/pgvector/pgvector/archive/refs/tags/v${PGVECTOR_VERSION}.tar.gz" \
+    && echo "${PGVECTOR_SHA256}  /tmp/pgvector.tar.gz" | sha256sum -c - \
+    && mkdir /tmp/pgvector && tar -xzf /tmp/pgvector.tar.gz -C /tmp/pgvector --strip-components=1 \
+    && make -C /tmp/pgvector OPTFLAGS="" with_llvm=no \
+    && make -C /tmp/pgvector install DESTDIR=/out with_llvm=no
+
+FROM postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873
+
+RUN apk add --no-cache --upgrade brotli-libs=1.2.1-r0 libcurl=8.23.0-r0
+COPY --from=pgvector /out/usr/local/lib/postgresql/ /usr/local/lib/postgresql/
+COPY --from=pgvector /out/usr/local/share/postgresql/extension/ /usr/local/share/postgresql/extension/
+RUN test -x /usr/local/bin/gosu \
+    && rm /usr/local/bin/gosu \
+    && test ! -e /usr/local/bin/gosu \
+    && test "$(id -u postgres):$(id -g postgres)" = "70:70" \
+    && test -f /usr/local/share/postgresql/extension/vector.control
+USER 70:70

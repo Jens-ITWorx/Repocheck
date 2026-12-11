@@ -1,0 +1,21 @@
+{
+  "schemaVersion": "adapter-result-v1",
+  "adapterId": "trivy-json",
+  "adapterVersion": "1",
+  "scannerKind": "trivy",
+  "scannerVersion": "0.57.1",
+  "capabilities": {
+    "supportedTypes": [
+      "license",
+      "misconfiguration",
+      "secret",
+      "vulnerability"
+    ],
+    "observedTypes": [],
+    "authoritativeTypes": []
+  },
+  "observations": [],
+  "diagnostics": [
+    "coverage_unproven"
+  ]
+}

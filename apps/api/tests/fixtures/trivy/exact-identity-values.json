@@ -1,0 +1,38 @@
+{
+  "SchemaVersion": 2,
+  "Trivy": {
+    "Version": "0.57.1"
+  },
+  "Results": [
+    {
+      "Target": "  dependency manifest.lock  ",
+      "Class": "lang-pkgs",
+      "Type": " Poetry ",
+      "Vulnerabilities": [
+        {
+          "VulnerabilityID": "GHSA-8x2x-7p9g-9q4x ",
+          "PkgName": " Some;Package ",
+          "PkgPath": "  vendor/odd path/  ",
+          "PkgIdentifier": {
+            "PURL": " pkg:pypi/some-package@1.2.3 "
+          },
+          "InstalledVersion": " 1.2.3 ",
+          "Severity": "HIGH",
+          "Title": "Synthetic whitespace preservation record",
+          "Description": "Synthetic source text exercises exact identity-field preservation.",
+          "FixedVersion": "2.0.0",
+          "References": [
+            "https://security.example.invalid/advisories/whitespace"
+          ]
+        },
+        {
+          "VulnerabilityID": "CVE-2025-99999",
+          "PkgName": "target-only-package",
+          "InstalledVersion": "1.0.0",
+          "Severity": "LOW",
+          "Title": "Synthetic target path record"
+        }
+      ]
+    }
+  ]
+}

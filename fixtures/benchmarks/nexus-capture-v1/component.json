@@ -1,0 +1,156 @@
+{
+  "schemaVersion": "nexus-capture-v1",
+  "captureId": "01a1b824-86a7-7056-baef-87ffee784617",
+  "organisationId": "01a1b824-84ff-73d7-a090-9cbf5d2e20f6",
+  "sceneType": "blast_radius",
+  "selector": {
+    "kind": "component_blast",
+    "componentId": "01a1b824-8547-7765-99f4-87d4487eae0a",
+    "projectId": null,
+    "sbomId": "01a1b824-8544-735f-a936-5fb5779851d4",
+    "bomRef": null
+  },
+  "scopeDigest": "sha256:d1d912d691382645a8208a4de9be38b8124eb82d45481d4a5db08806ccd09078",
+  "captureStartedAt": "2026-11-07T22:32:43.924118Z",
+  "capturedAt": "2026-11-07T22:32:43.942856Z",
+  "capturedBy": {
+    "actorType": "user",
+    "actorId": "b4f65764-ae98-40cd-b856-d0c53a66d38b"
+  },
+  "manifestDigest": "sha256:26d97220368cc08a63b6efaadd98c7b041fb67c5c19c1ce193b6f2bf2fe99d97",
+  "payloadAvailableUntil": "2027-11-07T22:32:43.942856Z",
+  "historyAvailableUntil": "2027-11-07T22:32:43.942856Z",
+  "manifest": {
+    "schemaVersion": "nexus-capture-manifest-v1",
+    "captureId": "01a1b824-86a7-7056-baef-87ffee784617",
+    "organisationId": "01a1b824-84ff-73d7-a090-9cbf5d2e20f6",
+    "sceneType": "blast_radius",
+    "capturedBy": {
+      "actorType": "user",
+      "actorId": "b4f65764-ae98-40cd-b856-d0c53a66d38b"
+    },
+    "projectionVersion": "nexus-capture-projection-v1",
+    "selector": {
+      "kind": "component_blast",
+      "componentId": "01a1b824-8547-7765-99f4-87d4487eae0a",
+      "projectId": null,
+      "sbomId": "01a1b824-8544-735f-a936-5fb5779851d4",
+      "bomRef": null
+    },
+    "scopeDigest": "sha256:d1d912d691382645a8208a4de9be38b8124eb82d45481d4a5db08806ccd09078",
+    "captureStartedAt": "2026-11-07T22:32:43.924118Z",
+    "capturedAt": "2026-11-07T22:32:43.942856Z",
+    "factsSchemaVersion": "nexus-component-facts-v1",
+    "facts": {
+      "schemaVersion": "nexus-component-facts-v1",
+      "impact": {
+        "component": {
+          "componentId": "01a1b824-8547-7765-99f4-87d4487eae0a",
+          "purl": "pkg:generic/dependency@1.0.0",
+          "ecosystem": "generic",
+          "group": null,
+          "name": "dependency",
+          "version": "1.0.0"
+        },
+        "evidence": "declared_in_sbom",
+        "reachability": "not_assessed",
+        "projectFilter": null,
+        "subjects": [
+          {
+            "sbomId": "01a1b824-8555-743d-a861-30c65f9d3e24",
+            "subjectKind": "artifact",
+            "subjectIdentity": "sha256:737d2eba42b7457cba6116d239fb38d9737d2eba42b7457cba6116d239fb38d9",
+            "repositoryId": null,
+            "repositoryName": null,
+            "projectId": null,
+            "projectName": null,
+            "bomRef": "b",
+            "isRoot": false,
+            "direct": null,
+            "registeredAt": "2026-11-07T22:32:43.602991+00:00",
+            "builds": null,
+            "deployments": null
+          },
+          {
+            "sbomId": "01a1b824-8544-735f-a936-5fb5779851d4",
+            "subjectKind": "artifact",
+            "subjectIdentity": "sha256:a11b44434bae43cfbfcd7916356efe02a11b44434bae43cfbfcd7916356efe02",
+            "repositoryId": null,
+            "repositoryName": null,
+            "projectId": null,
+            "projectName": null,
+            "bomRef": "a",
+            "isRoot": false,
+            "direct": null,
+            "registeredAt": "2026-11-07T22:32:43.578989+00:00",
+            "builds": null,
+            "deployments": null
+          }
+        ],
+        "projects": [],
+        "unscopedSubjects": 2,
+        "truncated": false
+      },
+      "paths": null
+    },
+    "sourceReferences": [
+      {
+        "kind": "sbom",
+        "id": "01a1b824-8544-735f-a936-5fb5779851d4",
+        "digest": "sha256:ca1c37f6b193cd64c6c19ff5dffa7f7cb43793158c27a8f088dbc3c16ec57197",
+        "observedAt": null,
+        "receivedAt": null,
+        "pinUntil": "2027-11-07T22:32:43.942856Z"
+      }
+    ],
+    "coverage": {
+      "complete": true,
+      "partialReasons": [],
+      "loadedNodeCount": 2,
+      "loadedEdgeCount": 1
+    },
+    "projection": {
+      "entities": [
+        {
+          "ref": {
+            "type": "component",
+            "id": "01a1b824-8547-7765-99f4-87d4487eae0a"
+          },
+          "label": "dependency",
+          "state": "normal",
+          "riskBand": null,
+          "risk": null
+        },
+        {
+          "ref": {
+            "type": "sbom",
+            "id": "01a1b824-8544-735f-a936-5fb5779851d4"
+          },
+          "label": "sha256:a11b44434bae43cfbfcd7916356efe02a11b44434bae43cfbfcd7916356efe02",
+          "state": "normal",
+          "riskBand": null,
+          "risk": null
+        }
+      ],
+      "relations": [
+        {
+          "source": {
+            "type": "sbom",
+            "id": "01a1b824-8544-735f-a936-5fb5779851d4"
+          },
+          "target": {
+            "type": "component",
+            "id": "01a1b824-8547-7765-99f4-87d4487eae0a"
+          },
+          "kind": "contains"
+        }
+      ]
+    },
+    "semantics": {
+      "mode": "captured_projection",
+      "asOfReconstruction": false,
+      "sourceRawEvidenceAvailability": "not_checked",
+      "riskRecalculated": false
+    }
+  }
+}

@@ -1,0 +1,13 @@
+[build-system]
+requires = ["hatchling==1.32.4"]
+build-backend = "hatchling.build"
+
+[project]
+name = "repocheck-worker"
+version = "0.1.0.dev0"
+description = "Repocheck background worker"
+requires-python = ">=3.14,<3.15"
+dependencies = ["vulnweave-api==0.1.0.dev0"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/repocheck_worker"]

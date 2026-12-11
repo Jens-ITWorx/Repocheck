@@ -1,0 +1,47 @@
+{
+  "SchemaVersion": 2,
+  "Trivy": {
+    "Version": "0.57.1"
+  },
+  "ReportID": "synthetic-image-report-001",
+  "ArtifactName": "registry.example.invalid/acme/payment-api:1.4.0",
+  "ArtifactType": "container_image",
+  "Metadata": {
+    "OS": {
+      "Family": "debian",
+      "Name": "12.7"
+    },
+    "RepoTags": [
+      "registry.example.invalid/acme/payment-api:1.4.0"
+    ],
+    "RepoDigests": [
+      "registry.example.invalid/acme/payment-api@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    ]
+  },
+  "Results": [
+    {
+      "Target": "registry.example.invalid/acme/payment-api:1.4.0 (debian 12.7)",
+      "Class": "os-pkgs",
+      "Type": "debian",
+      "Vulnerabilities": [
+        {
+          "VulnerabilityID": "CVE-2025-12345",
+          "PkgName": "libssl3",
+          "PkgIdentifier": {
+            "PURL": "pkg:deb/debian/openssl@3.0.14-1~deb12u1?arch=amd64&distro=debian-12"
+          },
+          "InstalledVersion": "3.0.14-1~deb12u1",
+          "FixedVersion": "3.0.14-1~deb12u2",
+          "Severity": "HIGH",
+          "Title": "Synthetic OpenSSL bounds issue",
+          "Description": "A synthetic report record used to exercise image package normalization.",
+          "PrimaryURL": "https://nvd.nist.gov/vuln/detail/CVE-2025-12345",
+          "References": [
+            "https://nvd.nist.gov/vuln/detail/CVE-2025-12345",
+            "https://security-tracker.debian.org/tracker/CVE-2025-12345"
+          ]
+        }
+      ]
+    }
+  ]
+}

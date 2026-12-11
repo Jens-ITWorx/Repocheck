@@ -1,0 +1,138 @@
+{
+  "schemaVersion": "itworx.native-source-qualification-wire-vectors/v2",
+  "purpose": "Synthetic interoperability vectors; not execution authority or real credentials",
+  "positive": {
+    "processEnvironment": {
+      "REPOCHECK_TEST_SERVICES": "1",
+      "REPOCHECK_TEST_COMPOSE_PROJECT": "vwqualification-0123456789ab4cde8fab0123456789ab",
+      "REPOCHECK_TEST_DATABASE_URL": "postgresql+psycopg://vulnweave:111111111111111111111111111111111111111111111111@postgres:5432/vulnweave_test?connect_timeout=5",
+      "REPOCHECK_TEST_S3_ENDPOINT": "http://minio:9000",
+      "REPOCHECK_TEST_S3_BUCKET": "vulnweave-test",
+      "REPOCHECK_TEST_S3_ACCESS_KEY": "222222222222222222222222222222222222222222222222",
+      "REPOCHECK_TEST_S3_SECRET_KEY": "333333333333333333333333333333333333333333333333",
+      "REPOCHECK_TEST_S3_REGION": "us-east-1",
+      "REPOCHECK_TEST_REDIS_URL": "redis://:444444444444444444444444444444444444444444444444@redis:6379/0",
+      "REPOCHECK_TEST_NETWORK_ID": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+      "REPOCHECK_TEST_JOB_CONTAINER_ID": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+      "REQUESTED_PROFILE": "full",
+      "REPOCHECK_QUALIFICATION_PROVIDER": "itworx.native-source-qualification/v2",
+      "PATH": "/usr/bin:/bin",
+      "LANG": "C.UTF-8"
+    },
+    "usedResourceEnvironment": {
+      "REPOCHECK_TEST_SERVICES": "1",
+      "REPOCHECK_TEST_COMPOSE_PROJECT": "vwqualification-0123456789ab4cde8fab0123456789ab",
+      "REPOCHECK_TEST_DATABASE_URL": "postgresql+psycopg://vulnweave:111111111111111111111111111111111111111111111111@postgres:5432/vulnweave_test?connect_timeout=5",
+      "REPOCHECK_TEST_S3_ENDPOINT": "http://minio:9000",
+      "REPOCHECK_TEST_S3_BUCKET": "vulnweave-test",
+      "REPOCHECK_TEST_S3_ACCESS_KEY": "222222222222222222222222222222222222222222222222",
+      "REPOCHECK_TEST_S3_SECRET_KEY": "333333333333333333333333333333333333333333333333",
+      "REPOCHECK_TEST_S3_REGION": "us-east-1",
+      "REPOCHECK_TEST_REDIS_URL": "redis://:444444444444444444444444444444444444444444444444@redis:6379/0",
+      "REPOCHECK_TEST_NETWORK_ID": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+      "REPOCHECK_TEST_JOB_CONTAINER_ID": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+    },
+    "context": {
+      "schemaVersion": "itworx.native-source-qualification/v2",
+      "repositoryRef": "jens/vulnweave",
+      "repositoryId": 81,
+      "pullRequestNumber": 62,
+      "sourceRevision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "sourceTree": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "sourcePackSha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "qualificationId": "01234567-89ab-4cde-8fab-0123456789ab",
+      "phase": "full",
+      "executorSourceRevision": "dddddddddddddddddddddddddddddddddddddddd",
+      "executorSha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+      "contractSha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "commandSetSha256": "8fa1baadde88398b3fcbd4ee8234099f18bfee76443e4a6c980c1e99bd0208b9",
+      "controllerArtifactSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "probeImageId": "sha256:7777777777777777777777777777777777777777777777777777777777777777",
+      "probeContainerId": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+      "fixtureImageIds": {
+        "postgres": "sha256:4444444444444444444444444444444444444444444444444444444444444444",
+        "minio": "sha256:5555555555555555555555555555555555555555555555555555555555555555",
+        "redis": "sha256:6666666666666666666666666666666666666666666666666666666666666666"
+      },
+      "fixtureContainerIds": {
+        "postgres": "1111111111111111111111111111111111111111111111111111111111111111",
+        "minio": "2222222222222222222222222222222222222222222222222222222222222222",
+        "redis": "3333333333333333333333333333333333333333333333333333333333333333"
+      },
+      "networkId": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+      "composeProject": "vwqualification-0123456789ab4cde8fab0123456789ab",
+      "resourcePolicySha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "resourceEnvironmentSha256": "2a3b17631795ba90e66e89fdeaf87be9db8a692269e818daa76013c95dcfaf26",
+      "artifactBundleSha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+    },
+    "canonicalContextSha256": "c9e3099669ea0d171b5cd1b5dcb9eb53fb3ef305d642299cbb324a8080809166",
+    "resourceEnvironmentSha256": "2a3b17631795ba90e66e89fdeaf87be9db8a692269e818daa76013c95dcfaf26"
+  },
+  "commandSet": [
+    {
+      "name": "repository-full",
+      "argv": [
+        "python",
+        "scripts/validate.py",
+        "full"
+      ]
+    },
+    {
+      "name": "browser",
+      "argv": [
+        "python",
+        "scripts/browser_acceptance.py"
+      ]
+    },
+    {
+      "name": "oidc",
+      "argv": [
+        "python",
+        "scripts/oidc_browser_acceptance.py"
+      ]
+    },
+    {
+      "name": "worker",
+      "argv": [
+        "python",
+        "scripts/worker_runtime_acceptance.py"
+      ]
+    },
+    {
+      "name": "demo",
+      "argv": [
+        "python",
+        "scripts/demo_browser_acceptance.py"
+      ]
+    },
+    {
+      "name": "dogfood-release",
+      "argv": [
+        "python",
+        "scripts/dogfood_acceptance.py",
+        "--release-gate"
+      ]
+    }
+  ],
+  "commandSetSha256": "8fa1baadde88398b3fcbd4ee8234099f18bfee76443e4a6c980c1e99bd0208b9",
+  "negativeMutations": [
+    {
+      "target": "usedResourceEnvironment",
+      "key": "REPOCHECK_TEST_DATABASE_URL",
+      "value": "postgresql+psycopg://other:bad@postgres:5432/vulnweave_test",
+      "expectedError": "native_v2_environment_invalid"
+    },
+    {
+      "target": "processEnvironment",
+      "key": "GITEA_ACTIONS",
+      "value": "false",
+      "expectedError": "native_v2_environment_invalid"
+    },
+    {
+      "target": "context",
+      "key": "repositoryId",
+      "value": true,
+      "expectedError": "native_v2_context_invalid"
+    }
+  ]
+}

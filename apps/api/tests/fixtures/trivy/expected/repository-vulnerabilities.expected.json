@@ -1,0 +1,82 @@
+{
+  "schemaVersion": "adapter-result-v1",
+  "adapterId": "trivy-json",
+  "adapterVersion": "1",
+  "scannerKind": "trivy",
+  "scannerVersion": "0.57.1",
+  "capabilities": {
+    "supportedTypes": [
+      "license",
+      "misconfiguration",
+      "secret",
+      "vulnerability"
+    ],
+    "observedTypes": [
+      "vulnerability"
+    ],
+    "authoritativeTypes": []
+  },
+  "observations": [
+    {
+      "schemaVersion": "normalized-observation-v1",
+      "findingType": "vulnerability",
+      "ruleId": "GHSA-8x2x-7p9g-9q4x",
+      "componentIdentity": "purl:pkg:pypi/urllib3@2.2.1?repository_url=https%3A%2F%2Fpackages.example.invalid%2Fpython",
+      "installedVersion": "2.2.1",
+      "subjectType": "repository",
+      "subjectIdentity": "git:sha1:0123456789abcdef0123456789abcdef01234567",
+      "location": {
+        "path": "vendor/über/parser [wheel]/requirements.lock",
+        "resource": null,
+        "startLine": null,
+        "endLine": null
+      },
+      "scannerSeverity": "HIGH",
+      "title": "Alternate synthetic redirect handling issue",
+      "description": "A synthetic report record with a repository path and PURL qualifier.",
+      "fixedVersions": [
+        "2.2.2",
+        "2.2.3"
+      ],
+      "references": [
+        "https://github.com/advisories/GHSA-8x2x-7p9g-9q4x",
+        "https://security.example.invalid/advisories/urllib3-redirect"
+      ],
+      "fingerprintVersion": "vulnerability-v1",
+      "fingerprint": "e623baf91134dd760bd637b34e1906876cabc66517ff05d66168a299f02050d5",
+      "evidenceId": "33333333-3333-4333-8333-333333333333",
+      "evidenceLocator": "/Results/0/Vulnerabilities/0"
+    },
+    {
+      "schemaVersion": "normalized-observation-v1",
+      "findingType": "vulnerability",
+      "ruleId": "CVE-2025-22222",
+      "componentIdentity": "purl:pkg:pypi/requests@2.32.2?repository_url=https%3A%2F%2Fpackages.example.invalid%2Fpython",
+      "installedVersion": "2.32.2",
+      "subjectType": "repository",
+      "subjectIdentity": "git:sha1:0123456789abcdef0123456789abcdef01234567",
+      "location": {
+        "path": "vendor/virtual env/条件/requests.whl",
+        "resource": null,
+        "startLine": null,
+        "endLine": null
+      },
+      "scannerSeverity": "LOW",
+      "title": "Synthetic request parsing issue",
+      "description": "A second synthetic record using a Unicode dependency path.",
+      "fixedVersions": [
+        "2.32.3"
+      ],
+      "references": [
+        "https://nvd.nist.gov/vuln/detail/CVE-2025-22222"
+      ],
+      "fingerprintVersion": "vulnerability-v1",
+      "fingerprint": "f786bec38247de4b33a7525b125b9554b9de02d90f6a14163d023a83ae29f6cd",
+      "evidenceId": "33333333-3333-4333-8333-333333333333",
+      "evidenceLocator": "/Results/0/Vulnerabilities/2"
+    }
+  ],
+  "diagnostics": [
+    "coverage_unproven"
+  ]
+}

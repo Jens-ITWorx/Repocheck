@@ -1,0 +1,182 @@
+name: vulnweave
+
+services:
+  postgres:
+    image: postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-vulnweave}
+      POSTGRES_USER: ${POSTGRES_USER:-vulnweave}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-vulnweave}
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-vulnweave} -d ${POSTGRES_DB:-vulnweave}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  redis:
+    build:
+      context: ./deploy/redis
+    pull_policy: build
+    command: ["--appendonly", "yes"]
+    volumes:
+      - redis-data:/data
+    ports:
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  minio:
+    build:
+      context: ./deploy/minio
+    pull_policy: build
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-vulnweave}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-change-me-for-any-nonlocal-environment}
+    volumes:
+      - minio-data:/data
+    ports:
+      - "127.0.0.1:${MINIO_API_PORT:-9000}:9000"
+      - "127.0.0.1:${MINIO_CONSOLE_PORT:-9001}:9001"
+    restart: unless-stopped
+
+  minio-init:
+    pull_policy: build
+    build:
+      context: ./apps/api
+    depends_on:
+      minio:
+        condition: service_healthy
+    environment:
+      REPOCHECK_S3_ENDPOINT: ${REPOCHECK_S3_ENDPOINT:-http://minio:9000}
+      REPOCHECK_S3_ACCESS_KEY: ${REPOCHECK_S3_ACCESS_KEY:-${MINIO_ROOT_USER:-vulnweave}}
+      REPOCHECK_S3_SECRET_KEY: ${REPOCHECK_S3_SECRET_KEY:-${MINIO_ROOT_PASSWORD:-change-me-for-any-nonlocal-environment}}
+      REPOCHECK_S3_BUCKET: ${REPOCHECK_S3_BUCKET:-vulnweave-evidence}
+      REPOCHECK_S3_REGION: ${REPOCHECK_S3_REGION:-us-east-1}
+    command: ["python", "-m", "repocheck_api.evidence.bucket_init"]
+    healthcheck:
+      disable: true
+    restart: "no"
+
+  api:
+    pull_policy: build
+    build:
+      context: ./apps/api
+    environment:
+      REPOCHECK_ENV: ${REPOCHECK_ENV:-development}
+      REPOCHECK_LOCAL_ADMIN_SUBJECT: ${REPOCHECK_LOCAL_ADMIN_SUBJECT:-local-admin}
+      REPOCHECK_PUBLIC_ORIGIN: ${REPOCHECK_PUBLIC_ORIGIN:-}
+      REPOCHECK_AGENT_API: ${REPOCHECK_AGENT_API:-true}
+      REPOCHECK_INTELLIGENCE_REFRESH: ${REPOCHECK_INTELLIGENCE_REFRESH:-false}
+      REPOCHECK_NOTIFY_URL: ${REPOCHECK_NOTIFY_URL:-}
+      REPOCHECK_NOTIFY_FORMAT: ${REPOCHECK_NOTIFY_FORMAT:-json}
+      REPOCHECK_NOTIFY_TOKEN_FILE: ${REPOCHECK_NOTIFY_TOKEN_FILE:-}
+      REPOCHECK_ASSESSMENT_GITEA_ORIGINS: ${REPOCHECK_ASSESSMENT_GITEA_ORIGINS:-}
+      REPOCHECK_LAB_EXECUTION: ${REPOCHECK_LAB_EXECUTION:-false}
+      REPOCHECK_LAB_QUALIFICATION_KEYS: ${REPOCHECK_LAB_QUALIFICATION_KEYS:-}
+      REPOCHECK_DATABASE_URL: ${REPOCHECK_DATABASE_URL:-postgresql+psycopg://vulnweave:vulnweave@postgres:5432/vulnweave}
+      REPOCHECK_REDIS_URL: ${REPOCHECK_REDIS_URL:-redis://redis:6379/0}
+      REPOCHECK_S3_ENDPOINT: ${REPOCHECK_S3_ENDPOINT:-http://minio:9000}
+      REPOCHECK_S3_ACCESS_KEY: ${REPOCHECK_S3_ACCESS_KEY:-${MINIO_ROOT_USER:-vulnweave}}
+      REPOCHECK_S3_SECRET_KEY: ${REPOCHECK_S3_SECRET_KEY:-${MINIO_ROOT_PASSWORD:-change-me-for-any-nonlocal-environment}}
+      REPOCHECK_S3_BUCKET: ${REPOCHECK_S3_BUCKET:-vulnweave-evidence}
+      REPOCHECK_S3_REGION: ${REPOCHECK_S3_REGION:-us-east-1}
+      REPOCHECK_EVIDENCE_MAX_BYTES: ${REPOCHECK_EVIDENCE_MAX_BYTES:-104857600}
+      REPOCHECK_SCAN_SECRET_HMAC_KEY_HEX: ${REPOCHECK_SCAN_SECRET_HMAC_KEY_HEX:-}
+      REPOCHECK_SCAN_SECRET_HMAC_KEY_ID: ${REPOCHECK_SCAN_SECRET_HMAC_KEY_ID:-}
+    ports:
+      # Loopback by default: development mode accepts header authentication.
+      - "${REPOCHECK_API_BIND:-127.0.0.1}:8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_started
+      minio-init:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  worker:
+    build:
+      context: .
+      dockerfile: services/worker/Dockerfile
+    environment:
+      REPOCHECK_DATABASE_URL: ${REPOCHECK_DATABASE_URL:-postgresql+psycopg://vulnweave:vulnweave@postgres:5432/vulnweave}
+      REPOCHECK_REDIS_URL: ${REPOCHECK_REDIS_URL:-redis://redis:6379/0}
+      REPOCHECK_S3_ENDPOINT: ${REPOCHECK_S3_ENDPOINT:-http://minio:9000}
+      REPOCHECK_S3_ACCESS_KEY: ${REPOCHECK_S3_ACCESS_KEY:-${MINIO_ROOT_USER:-vulnweave}}
+      REPOCHECK_S3_SECRET_KEY: ${REPOCHECK_S3_SECRET_KEY:-${MINIO_ROOT_PASSWORD:-change-me-for-any-nonlocal-environment}}
+      REPOCHECK_S3_BUCKET: ${REPOCHECK_S3_BUCKET:-vulnweave-evidence}
+      REPOCHECK_S3_REGION: ${REPOCHECK_S3_REGION:-us-east-1}
+      REPOCHECK_EVIDENCE_MAX_BYTES: ${REPOCHECK_EVIDENCE_MAX_BYTES:-104857600}
+      REPOCHECK_SCAN_JOB_LEASE_SECONDS: ${REPOCHECK_SCAN_JOB_LEASE_SECONDS:-60}
+      REPOCHECK_SCAN_JOB_MAX_PROCESSING_SECONDS: ${REPOCHECK_SCAN_JOB_MAX_PROCESSING_SECONDS:-1800}
+      REPOCHECK_SCAN_JOB_MAX_ATTEMPTS: ${REPOCHECK_SCAN_JOB_MAX_ATTEMPTS:-3}
+      REPOCHECK_SCAN_JOB_RETRY_DELAY_SECONDS: ${REPOCHECK_SCAN_JOB_RETRY_DELAY_SECONDS:-2}
+      REPOCHECK_SCAN_JOB_PUBLISH_INTERVAL_SECONDS: ${REPOCHECK_SCAN_JOB_PUBLISH_INTERVAL_SECONDS:-15}
+      REPOCHECK_WORKER_POLL_SECONDS: ${REPOCHECK_WORKER_POLL_SECONDS:-1}
+      REPOCHECK_INTELLIGENCE_REFRESH: ${REPOCHECK_INTELLIGENCE_REFRESH:-false}
+      REPOCHECK_NOTIFY_URL: ${REPOCHECK_NOTIFY_URL:-}
+      REPOCHECK_NOTIFY_FORMAT: ${REPOCHECK_NOTIFY_FORMAT:-json}
+      REPOCHECK_NOTIFY_TOKEN_FILE: ${REPOCHECK_NOTIFY_TOKEN_FILE:-}
+      REPOCHECK_ASSESSMENT_GITEA_ORIGINS: ${REPOCHECK_ASSESSMENT_GITEA_ORIGINS:-}
+      REPOCHECK_ASSESSMENT_GITEA_TOKEN_FILE: ${REPOCHECK_ASSESSMENT_GITEA_TOKEN_FILE:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    environment:
+      REPOCHECK_API_BASE_URL: http://api:8000
+      REPOCHECK_WEB_ALLOW_DEV_AUTH: ${REPOCHECK_WEB_ALLOW_DEV_AUTH:-false}
+      REPOCHECK_WEB_AGENT_MCP: ${REPOCHECK_WEB_AGENT_MCP:-false}
+      REPOCHECK_WEB_COLLECTOR_CONTACT: ${REPOCHECK_WEB_COLLECTOR_CONTACT:-false}
+      REPOCHECK_WEB_COLLECTOR_INVENTORY: ${REPOCHECK_WEB_COLLECTOR_INVENTORY:-false}
+      REPOCHECK_PUBLIC_ORIGIN: ${REPOCHECK_PUBLIC_ORIGIN:-}
+    ports:
+      - "${REPOCHECK_WEB_BIND:-127.0.0.1}:3000:3000"
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+  collector:
+    profiles: ["collector"]
+    build:
+      context: ./apps/collector
+    volumes:
+      - collector-state:/var/lib/vulnweave/collector
+    read_only: true
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 64
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  collector-state:
+  postgres-data:
+  redis-data:
+  minio-data:

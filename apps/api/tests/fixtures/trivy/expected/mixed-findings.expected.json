@@ -1,0 +1,103 @@
+{
+  "schemaVersion": "adapter-result-v1",
+  "adapterId": "trivy-json",
+  "adapterVersion": "1",
+  "scannerKind": "trivy",
+  "scannerVersion": "0.57.1",
+  "capabilities": {
+    "supportedTypes": [
+      "license",
+      "misconfiguration",
+      "secret",
+      "vulnerability"
+    ],
+    "observedTypes": [
+      "license",
+      "misconfiguration"
+    ],
+    "authoritativeTypes": []
+  },
+  "observations": [
+    {
+      "schemaVersion": "normalized-observation-v1",
+      "findingType": "license",
+      "ruleId": "Apache-2.0",
+      "componentIdentity": null,
+      "installedVersion": null,
+      "subjectType": "repository",
+      "subjectIdentity": "git:sha1:89abcdef0123456789abcdef0123456789abcdef",
+      "location": {
+        "path": "LICENSES/条件/NOTICE.txt",
+        "resource": null,
+        "startLine": null,
+        "endLine": null
+      },
+      "scannerSeverity": "UNKNOWN",
+      "title": "Apache-2.0",
+      "description": null,
+      "fixedVersions": [],
+      "references": [
+        "https://spdx.org/licenses/Apache-2.0.html"
+      ],
+      "fingerprintVersion": "license-v1",
+      "fingerprint": "549f890880b148cafb0edbe976db9b33ce9a1fa90ddc10f7021f12aacb04bb25",
+      "evidenceId": "33333333-3333-4333-8333-333333333333",
+      "evidenceLocator": "/Results/2/Licenses/0"
+    },
+    {
+      "schemaVersion": "normalized-observation-v1",
+      "findingType": "misconfiguration",
+      "ruleId": "AVD-KSV-0014",
+      "componentIdentity": null,
+      "installedVersion": null,
+      "subjectType": "repository",
+      "subjectIdentity": "git:sha1:89abcdef0123456789abcdef0123456789abcdef",
+      "location": {
+        "path": "deploy/über api.yaml",
+        "resource": "Deployment/api",
+        "startLine": 23,
+        "endLine": 31
+      },
+      "scannerSeverity": "MEDIUM",
+      "title": "Container must drop all capabilities",
+      "description": "A synthetic failing Kubernetes configuration rule.",
+      "fixedVersions": [],
+      "references": [
+        "https://avd.aquasec.com/misconfig/avd-ksv-0014"
+      ],
+      "fingerprintVersion": "misconfiguration-v1",
+      "fingerprint": "9025bda5febe94422390167b31bd85a470c1e8aba42b6584aff1628b0f8fb863",
+      "evidenceId": "33333333-3333-4333-8333-333333333333",
+      "evidenceLocator": "/Results/0/Misconfigurations/0"
+    },
+    {
+      "schemaVersion": "normalized-observation-v1",
+      "findingType": "license",
+      "ruleId": "GPL-3.0-only",
+      "componentIdentity": "ecosystem:python;name:example-package",
+      "installedVersion": null,
+      "subjectType": "repository",
+      "subjectIdentity": "git:sha1:89abcdef0123456789abcdef0123456789abcdef",
+      "location": {
+        "path": "requirements.lock",
+        "resource": null,
+        "startLine": null,
+        "endLine": null
+      },
+      "scannerSeverity": "MEDIUM",
+      "title": "GPL-3.0-only",
+      "description": null,
+      "fixedVersions": [],
+      "references": [
+        "https://spdx.org/licenses/GPL-3.0-only.html"
+      ],
+      "fingerprintVersion": "license-v1",
+      "fingerprint": "e2b83f379076aa2c03d667b098a5dcf804e36c812b76ec245b722f49b1d2a5e6",
+      "evidenceId": "33333333-3333-4333-8333-333333333333",
+      "evidenceLocator": "/Results/1/Licenses/0"
+    }
+  ],
+  "diagnostics": [
+    "coverage_unproven"
+  ]
+}

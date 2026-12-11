@@ -1,0 +1,18 @@
+{
+  "services": {
+    "api": {
+      "environment": {
+        "REPOCHECK_EXTERNAL_ASSESSMENT_DISPATCH_ENABLED": "${REPOCHECK_EXTERNAL_ASSESSMENT_DISPATCH_ENABLED:-false}",
+        "REPOCHECK_EXTERNAL_ASSESSMENT_QUALIFICATION_KEYS": "/run/assessment-trust/qualification-issuers.json"
+      },
+      "volumes": [
+        {
+          "type": "bind",
+          "source": "${REPOCHECK_EXTERNAL_ASSESSMENT_TRUST_FILE:?qualified purpose-specific public issuer trust file required}",
+          "target": "/run/assessment-trust/qualification-issuers.json",
+          "read_only": true
+        }
+      ]
+    }
+  }
+}

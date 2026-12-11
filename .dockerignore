@@ -1,0 +1,26 @@
+.git
+.data
+.playwright-mcp
+# The assessment scanner uses its own build context for these offline inputs.
+apps/assessment/offline-cache
+.venv
+venv
+.env
+.env.*
+!.env.example
+**/__pycache__
+**/*.py[cod]
+**/.pytest_cache
+**/.mypy_cache
+**/.ruff_cache
+**/.coverage
+**/htmlcov
+**/node_modules
+**/.next
+**/dist
+**/build
+**/*.db
+**/*.sqlite
+**/*.sqlite3
+.idea
+.vscode
