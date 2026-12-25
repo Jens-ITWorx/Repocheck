@@ -223,7 +223,7 @@ def test_all_stale_missing_failed_or_omitted_leave_context_and_evaluation_untouc
 
 def test_initial_stale_fact_stays_unknown_even_with_another_fresh_provider(session):
     org, finding = subject(session)
-    feed(session, org, provider="cisa-kev", source=NOW - timedelta(days=3))
+    feed(session, org, provider="cisa-kev", source=NOW - timedelta(days=15))
     feed(session, org)
     apply(session, org, finding)
     result = risk(session, org, finding)
@@ -232,6 +232,39 @@ def test_initial_stale_fact_stays_unknown_even_with_another_fresh_provider(sessi
     assert [item["provider"] for item in result["contextSources"]["providers"]] == [
         "first-epss"
     ]
+
+
+def test_a_later_check_with_the_same_facts_is_not_a_new_risk_version(session):
+    org, finding = subject(session)
+    kev = IntelFeed("cisa-kev", NOW, "v1", "a" * 64, (IntelRecord(CVE, True),), ())
+    store_feed(session, organisation_id=org, feed=kev, fetched_at=NOW)
+    feed(session, org)
+    first = apply(session, org, finding)
+    # The hourly and daily checks find the same catalogue again.
+    for hours in (1, 24, 47):
+        later = NOW + timedelta(hours=hours)
+        store_feed(session, organisation_id=org, feed=kev, fetched_at=later)
+        assert apply(session, org, finding, later).id == first.id
+    assert count(session, RiskContextVersion) == 1
+    # A new fact from the other feed records the current check, not the first one.
+    later = NOW + timedelta(hours=72)
+    store_feed(session, organisation_id=org, feed=kev, fetched_at=later)
+    feed(session, org, source=later, epss="0.8", raw="b")
+    second = apply(session, org, finding, later)
+    assert second.id != first.id and second.score == 75
+    kev_source = risk(session, org, finding)["contextSources"]["providers"][0]
+    assert kev_source["statusAtSelection"] == "fresh"
+    assert kev_source["lastSuccessfulRefreshAt"] == "2026-10-17T12:00:00Z"
+
+
+def test_kev_catalogue_from_before_the_holidays_counts_and_stays_verifiable(session):
+    org, finding = subject(session)
+    source = NOW - timedelta(days=9)
+    value = IntelFeed("cisa-kev", source, "v1", "a" * 64, (IntelRecord(CVE, True),), ())
+    store_feed(session, organisation_id=org, feed=value, fetched_at=NOW)
+    assert apply(session, org, finding).score == 60  # 30 severity + 25 KEV + 5 fix.
+    sources = risk(session, org, finding)["contextSources"]
+    assert sources["providers"][0]["statusAtSelection"] == "fresh"
 
 
 def test_non_cve_and_missing_facts_are_noops_and_demo_is_rejected(session):

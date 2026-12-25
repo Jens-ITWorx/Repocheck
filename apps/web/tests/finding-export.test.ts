@@ -70,9 +70,25 @@ test('CSV quotes delimiters and neutralises spreadsheet formulas', () => {
 });
 
 test('summary and filename explain scope, as-of time and truncation', () => {
-  assert.equal(findingExportFilename(exported()), 'vulnweave-findings-2026-10-22-210000Z.csv');
+  assert.equal(findingExportFilename(exported()), 'repocheck-findings-2026-10-22-210000Z.csv');
   assert.equal(findingExportSummary(exported()), `1 finding as of ${TIME} with state=active.`);
   const truncated = exported({ truncated: true, truncationReason: 'rows', rowLimit: 1 });
   assert.match(findingExportSummary(truncated), /1-row limit; narrow the filters/);
   assert.match(findingExportSummary(exported({ truncated: true, truncationReason: 'bytes' })), /file-size limit/);
+});
+
+test('export path carries search and the new filters but not the list order', () => {
+  const search = readFindingSearch('q=CVE-2026&fixAvailable=true&kev=false&minAgeDays=30&sort=severity&order=asc&limit=25');
+  assert.equal(findingExportApiPath(search), '/api/v1/findings/export?q=CVE-2026&fixAvailable=true&kev=false&minAgeDays=30');
+});
+
+test('export envelopes echo the added filters only with valid values', () => {
+  const base = exported().filters;
+  const filtered = exported({ filters: { ...base, q: 'left-pad', fixAvailable: false, kev: true, minAgeDays: 30 } });
+  assert.deepEqual(readFindingExport(filtered, ORG), filtered);
+  assert.equal(findingExportSummary(filtered),
+    `1 finding as of ${TIME} with state=active, q=left-pad, fixAvailable=false, kev=true, minAgeDays=30.`);
+  for (const invalid of [{ q: '' }, { kev: 'true' }, { fixAvailable: null }, { minAgeDays: 0 }, { minAgeDays: '30' }, { sort: 'severity' }]) {
+    assert.equal(readFindingExport({ ...exported(), filters: { ...base, ...invalid } }, ORG), null, JSON.stringify(invalid));
+  }
 });

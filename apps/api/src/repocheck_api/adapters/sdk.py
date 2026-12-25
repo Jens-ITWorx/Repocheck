@@ -39,7 +39,7 @@ _FINGERPRINT_VERSION: dict[str, str] = {
     "license": "license-v1",
     # Reserved for the future reviewed secret-normalization pipeline; Part A
     # rejects secret observations before accepting any fingerprint.
-    "secret": "secret-v1",
+    "secret": "secret-v1",  # repopulse:allow-secret (finding kind)
 }
 _ERRORS: dict[str, tuple[str, int]] = {
     "unsupported_format": ("Scanner report format is not supported.", 415),

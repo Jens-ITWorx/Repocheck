@@ -2,10 +2,13 @@
 
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import type { FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 
+import type { FindingScopeOption } from "../../lib/finding-scope";
+import { identifierError, scanNameLookup, scanRowLabel } from "../../lib/scan-labels";
 import type { Page, ProjectDTO, RepositoryDTO, ScanDTO } from "../../lib/types";
-import { useApiQuery } from "../connection-provider";
+import { useApiQuery, useConnection } from "../connection-provider";
+import { ScopeFilter, scopeOption } from "../scope-filter";
 import { appendQuery, formatTimestamp, humanize } from "../../lib/view-models";
 import { baselinePickerPage, readBaselinePickerTarget, scanComparisonPage } from "../../lib/scan-comparison";
 import { AsyncState, PageHeader, Pagination, ShortId, StateBadge } from "../ui";
@@ -42,12 +45,25 @@ export function ScansScreen() {
   if (filters.state) scanParams.set("state", filters.state);
   if (filters.cursor) scanParams.set("cursor", filters.cursor);
   const scans = useApiQuery<Page<ScanDTO>>(appendQuery("/api/v1/scans", scanParams));
-  const projects = useApiQuery<Page<ProjectDTO>>("/api/v1/projects?limit=100");
+  // Names for the rows on this page (first 250 of each); filters use the paged ScopeFilter pickers.
+  const projects = useApiQuery<Page<ProjectDTO>>("/api/v1/projects?limit=250");
   const scopedProject = projects.data?.items.find(project => project.projectId === filters.projectId);
   const repositoriesPath = filters.projectId
-    ? appendQuery("/api/v1/repositories", new URLSearchParams({ projectId: filters.projectId, limit: "100" }))
-    : "/api/v1/repositories?limit=100";
+    ? appendQuery("/api/v1/repositories", new URLSearchParams({ projectId: filters.projectId, limit: "250" }))
+    : "/api/v1/repositories?limit=250";
   const repositories = useApiQuery<Page<RepositoryDTO>>(repositoriesPath);
+  const names = scanNameLookup(projects.data?.items, repositories.data?.items);
+  const organisationId = useConnection().connection?.organisation.id;
+  const [selectedProject, setSelectedProject] = useState<FindingScopeOption | null>(() => scopeOption("projects", filters.projectId));
+  const [selectedRepository, setSelectedRepository] = useState<FindingScopeOption | null>(() => scopeOption("repositories", filters.repositoryId));
+  const [findingError, setFindingError] = useState<string | null>(null);
+  const [searchContext, setSearchContext] = useState(rawSearch);
+  if (searchContext !== rawSearch) {
+    setSearchContext(rawSearch);
+    setSelectedProject(scopeOption("projects", filters.projectId));
+    setSelectedRepository(scopeOption("repositories", filters.repositoryId));
+    setFindingError(null);
+  }
 
   const navigate = (params: URLSearchParams) => {
     if (comparisonTarget) params.set("targetScanId", comparisonTarget);
@@ -60,7 +76,10 @@ export function ScansScreen() {
     const params = new URLSearchParams();
     const projectId = String(form.get("projectId") ?? "");
     const repositoryId = String(form.get("repositoryId") ?? "");
-    const findingId = String(form.get("findingId") ?? "");
+    const findingId = String(form.get("findingId") ?? "").trim();
+    const invalidFinding = identifierError(findingId, "finding");
+    setFindingError(invalidFinding);
+    if (invalidFinding) return;
     const state = String(form.get("state") ?? "");
     const limit = String(form.get("limit") ?? "50");
     if (projectId) params.set("projectId", projectId);
@@ -86,11 +105,12 @@ export function ScansScreen() {
       <section className="section" aria-labelledby="scan-filters-title">
         <div className="section-heading"><h2 id="scan-filters-title">Filters</h2><span className="muted">Project, repository and scan state</span></div>
         <form key={rawSearch} className="filter-bar" onSubmit={apply}>
-          <label className="field"><span>Project ID</span><input name="projectId" type="text" list="scan-project-options" autoComplete="off" placeholder="Any project" defaultValue={filters.projectId} /></label>
-          <datalist id="scan-project-options">{projects.data?.items.map((project) => <option key={project.projectId} value={project.projectId} label={project.name} />)}</datalist>
-          <label className="field"><span>Repository ID</span><input name="repositoryId" type="text" list="scan-repository-options" autoComplete="off" placeholder="Any repository" defaultValue={filters.repositoryId} /></label>
-          <datalist id="scan-repository-options">{repositories.data?.items.map((repository) => <option key={repository.repositoryId} value={repository.repositoryId} label={repository.displayUri ?? repository.repositoryId} />)}</datalist>
-          <label className="field"><span>Finding ID</span><input name="findingId" type="text" autoComplete="off" placeholder="Any finding" defaultValue={filters.findingId} /></label>
+          <ScopeFilter resource="projects" organisationId={organisationId} selection={selectedProject}
+            onSelect={option => { setSelectedProject(option); setSelectedRepository(null); }} />
+          <ScopeFilter key={selectedProject?.id ?? ""} resource="repositories" organisationId={organisationId}
+            projectId={selectedProject?.id} selection={selectedRepository} onSelect={setSelectedRepository} />
+          <label className="field"><span>Finding ID</span><input name="findingId" type="text" autoComplete="off" spellCheck={false} placeholder="Any finding"
+            aria-describedby="scan-finding-hint" aria-invalid={findingError ? true : undefined} defaultValue={filters.findingId} /></label>
           <label className="field"><span>State</span><select name="state" defaultValue={filters.state}>
             <option value="">All states</option>{SCAN_STATES.map((state) => <option value={state} key={state}>{humanize(state)}</option>)}
           </select></label>
@@ -100,14 +120,18 @@ export function ScansScreen() {
           </select></label>
           <div className="stack"><button className="button button--primary" type="submit">Apply filters</button><button className="button button--quiet" type="button" onClick={() => navigate(new URLSearchParams({ limit: String(filters.limit) }))}>Clear filters</button>{filters.findingId && <button className="button button--quiet" type="button" onClick={() => { const next = new URLSearchParams(rawSearch); next.delete("findingId"); next.delete("cursor"); navigate(next); }}>Clear finding scope</button>}</div>
         </form>
-        <p className="muted">Project and repository suggestions show the first 100 records; any canonical UUID can be entered directly.</p>
+        <p className="muted" id="scan-finding-hint">Pick a project or repository by name. To see the scans that observed one finding, use Scan history on the finding page, or paste its full finding ID.</p>
+        {findingError && <p role="alert">{findingError}</p>}
         {filters.findingId && <p className="muted">Scan history is scoped to scans with an exact retained observation for Finding <ShortId value={filters.findingId} />.</p>}
-        {(projects.error || repositories.error) && <p className="muted" role="status">Filter options could not be loaded. Existing scan filters remain available.</p>}
+        {(projects.error || repositories.error) && <p className="muted" role="status">Project and repository names could not be loaded, so scan rows show short IDs. Filters still work.</p>}
       </section>
 
       <section className="section" aria-labelledby="scan-results-title">
         <div className="section-heading"><h2 id="scan-results-title">Scan records</h2><span className="muted">Newest first · {filters.limit} per page</span></div>
-        <AsyncState loading={scans.loading} error={scans.error} empty={scans.data?.items.length === 0} emptyMessage="No scans match these filters." onRetry={scans.reload} />
+        <AsyncState loading={scans.loading} error={scans.error} empty={scans.data?.items.length === 0} {...(filters.projectId || filters.repositoryId || filters.findingId || filters.state || filters.cursor
+          ? { emptyMessage: "No scans match these filters." }
+          : { emptyTitle: "No scans yet", emptyMessage: "Each scan is one scanner report received for a repository, image or artifact. This page will show its processing state, scanner and evidence. Scans arrive from CI or the source poller through the scan ingest API, from a Collector, or from a public repository assessment.",
+            emptyAction: <span className="inline-links"><Link href="/help#getting-started">How to send a first scan</Link><Link href="/settings?section=access">Create a service token</Link><Link href="/assessments">Assess a public repository</Link></span> })} onRetry={scans.reload} />
         {scans.data && scans.data.items.length > 0 && (
           <div className="table-wrap"><table className="data-table record-table" role="table">
             <caption className="muted">Scan records sorted by creation time, newest first</caption>
@@ -115,23 +139,27 @@ export function ScansScreen() {
               <th scope="col" role="columnheader">Scan</th><th scope="col" role="columnheader">Status / stage</th>
               <th scope="col" role="columnheader" className="record-table__desktop">Target context</th>
               <th scope="col" role="columnheader" className="record-table__desktop">Scanner</th>
-              <th scope="col" role="columnheader">Created</th><th scope="col" role="columnheader">Trace</th>
+              <th scope="col" role="columnheader">Created</th><th scope="col" role="columnheader">Links</th>
             </tr></thead>
             <tbody role="rowgroup">{scans.data.items.map((scan) => {
               const comparisonHref = comparisonTarget
                 ? scan.state === "completed" && scanComparisonPage(scan.scanId, comparisonTarget)
                 : baselinePickerPage(scan);
-              const targetContext = <>{scan.projectId ? <Link href={`/projects/${scan.projectId}`}>Project <ShortId value={scan.projectId} /></Link> : <span className="muted">No project relationship</span>}{scan.repositoryId && <div><Link href={`/findings?repositoryId=${encodeURIComponent(scan.repositoryId)}`}>Repository <ShortId value={scan.repositoryId} /></Link></div>}</>;
+              const label = scanRowLabel(scan, names);
+              const projectName = scan.projectId ? names.projects.get(scan.projectId) : undefined;
+              const repositoryName = scan.repositoryId ? names.repositories.get(scan.repositoryId) : undefined;
+              const targetContext = <>{scan.projectId ? <Link href={`/projects/${scan.projectId}`}>{projectName ?? <>Project <ShortId value={scan.projectId} /></>}</Link> : <span className="muted">No project</span>}{scan.repositoryId && <div><Link href={`/findings?repositoryId=${encodeURIComponent(scan.repositoryId)}`}>{repositoryName ?? <>Repository <ShortId value={scan.repositoryId} /></>}</Link></div>}</>;
               const scanner = <>{scan.sourceKind} <span className="muted">{scan.scannerVersion}</span></>;
               return (
                 <tr key={scan.scanId} role="row">
-                  <th scope="row" role="rowheader"><Link href={`/scans/${scan.scanId}`}><ShortId value={scan.scanId} /></Link></th>
+                  <th scope="row" role="rowheader"><Link href={`/scans/${scan.scanId}`} className="scan-row__title">{label.title}</Link>
+                    <div className="muted scan-row__meta">{label.project && <span>{label.project} · </span>}{label.scanner} · scan <ShortId value={scan.scanId} /></div></th>
                   <td role="cell" className="record-table__status"><StateBadge state={scan.state} />{scan.stage && <div className="muted">{humanize(scan.stage)}</div>}</td>
                   <td role="cell" className="record-table__desktop">{targetContext}</td>
                   <td role="cell" className="record-table__desktop">{scanner}</td>
-                  <td role="cell" className="record-table__date"><time dateTime={scan.createdAt}>{formatTimestamp(scan.createdAt)}</time></td>
+                  <td role="cell" className="record-table__date"><time dateTime={scan.createdAt} title={scan.createdAt}>{formatTimestamp(scan.createdAt)}</time></td>
                   <td role="cell" className="record-table__actions">
-                    <div className="inline-links"><Link href={`/evidence/${scan.evidenceId}`}>Evidence metadata</Link><Link href={`/findings?scanId=${encodeURIComponent(scan.scanId)}`}>Observed Findings</Link>
+                    <div className="inline-links"><Link href={`/evidence/${scan.evidenceId}`}>Evidence</Link><Link href={`/findings?scanId=${encodeURIComponent(scan.scanId)}`}>Findings in this scan</Link>
                     {comparisonHref && <Link href={comparisonHref} prefetch={false} aria-label={`${comparisonTarget ? "Choose baseline" : "Compare with baseline for scan"} ${scan.scanId}`}>{comparisonTarget ? "Choose baseline" : "Compare with baseline"}</Link>}
                     </div>
                     <details className="record-table__mobile"><summary>Scan metadata</summary><dl className="key-values"><div><dt>Target</dt><dd>{targetContext}</dd></div><div><dt>Scanner</dt><dd>{scanner}</dd></div></dl></details>

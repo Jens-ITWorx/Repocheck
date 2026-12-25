@@ -2186,6 +2186,15 @@
     height: 100%;
   }
 
+  .risk-mix-cell {
+    display: grid;
+    gap: 4px;
+  }
+
+  .risk-mix__text {
+    font-size: 12px;
+  }
+
   .freshness-chip {
     display: inline-block;
     margin-left: 8px;
@@ -3037,6 +3046,8 @@
   .finding-card__owner { display: block; }
 
   .record-table .record-table__mobile { display: none; }
+  .record-table .scan-row__title { overflow-wrap: anywhere; }
+  .record-table .scan-row__meta { margin-top: 2px; font-size: 12px; font-weight: 400; }
 
   @media (max-width: 760px) {
     .table-wrap :is(.record-table, .project-summary-table, .posture-trend-table) { min-width: 0; }
@@ -3239,6 +3250,9 @@
     justify-self: start;
     width: min(100%, 180px);
   }
+
+  .findings-sort { width: min(100%, 260px); }
+  .findings-page .filter-panel__primary > .finding-search { flex: 2 1 240px; }
 
   @media (prefers-reduced-motion: reduce) {
     .band-chip { transition: none; }
@@ -3874,4 +3888,77 @@
 /* Full-width stages must beat the shell's unlayered responsive padding. */
 .workspace-main:has(> .workspace-route > :is(.nexus-page, .overview-page)) {
   padding: 0 0 44px;
+}
+
+/* First-run checklist, inline risk band help and the Help page. */
+@layer components {
+  .empty-state__title { font-size: 14px; color: var(--vw-text-primary); }
+  .empty-state__actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
+
+  .onboarding-steps {
+    display: grid;
+    gap: 10px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .onboarding-step {
+    display: grid;
+    grid-template-columns: 28px minmax(0, 1fr);
+    gap: 12px;
+    border: 1px solid var(--vw-border-subtle);
+    border-radius: var(--vw-radius-md);
+    padding: 12px 14px;
+  }
+
+  .onboarding-step[data-step-state="todo"] { border-color: var(--vw-border-strong); }
+
+  .onboarding-step__marker {
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    border: 1px solid var(--vw-border-strong);
+    border-radius: 50%;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .onboarding-step[data-step-state="done"] .onboarding-step__marker {
+    border-color: var(--vw-risk-low);
+    color: var(--vw-risk-low);
+  }
+
+  .onboarding-step__copy { display: grid; gap: 4px; min-width: 0; }
+  .onboarding-step__title { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 14px; }
+
+  .risk-band-help { font-size: 12px; }
+  .risk-band-help > summary { cursor: pointer; width: fit-content; color: var(--vw-text-secondary); }
+  .risk-band-help__body { display: grid; gap: 10px; margin-top: 8px; max-width: 72ch; }
+  .risk-band-help__bands { display: grid; gap: 6px; margin: 0; }
+  .risk-band-help__bands > div { display: grid; grid-template-columns: minmax(150px, auto) minmax(0, 1fr); gap: 10px; align-items: baseline; }
+  .risk-band-help__bands dd { margin: 0; color: var(--vw-text-secondary); }
+
+  .help-contents ul { margin: 0; padding: 0; list-style: none; }
+  .help-section { scroll-margin-top: 72px; }
+  .help-section:focus { outline: none; }
+  .help-details > summary { cursor: pointer; }
+  .help-details ul { display: grid; gap: 8px; margin-top: 8px; padding-left: 18px; }
+
+  .glossary-terms { display: grid; gap: 0; margin: 0; border-top: 1px solid var(--vw-border-subtle); }
+  .glossary-terms > div {
+    display: grid;
+    grid-template-columns: minmax(140px, 0.35fr) minmax(0, 1fr);
+    gap: 16px;
+    border-bottom: 1px solid var(--vw-border-subtle);
+    padding: 10px 0;
+  }
+  .glossary-terms dt { font-weight: 600; color: var(--vw-text-primary); }
+  .glossary-terms dd { margin: 0; color: var(--vw-text-secondary); max-width: 80ch; }
+
+  @media (max-width: 640px) {
+    .glossary-terms > div,
+    .risk-band-help__bands > div { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  }
 }

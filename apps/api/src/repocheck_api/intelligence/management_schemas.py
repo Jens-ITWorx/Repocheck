@@ -86,8 +86,6 @@ class ProviderConfiguration(_Dto):
             raise ValueError("Provider changes require human attribution")
         if self.provider == "cisa-kev" and self.requestedCves:
             raise ValueError("KEV uses its fixed catalog")
-        if self.provider == "first-epss" and self.enabled and not self.requestedCves:
-            raise ValueError("EPSS requires an explicit CVE selection")
         return self
 
 

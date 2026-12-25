@@ -10,8 +10,8 @@ function revision(raw: unknown): raw is number { return typeof raw === 'number' 
 function instant(raw: unknown): raw is string { return typeof raw === 'string' && raw.length === 27 && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/.test(raw) && !raw.startsWith('0000') && Number.isFinite(Date.parse(raw)) && new Date(raw).toISOString() === `${raw.slice(0, 23)}Z`; }
 function nullableInstant(raw: unknown): raw is string | null { return raw === null || instant(raw); }
 export function isIntelligenceProvider(raw: unknown): raw is IntelligenceProvider { return raw === 'cisa-kev' || raw === 'first-epss'; }
-function cves(raw: unknown, provider: IntelligenceProvider, enabled: boolean, sorted: boolean): string[] | null {
-  if (!Array.isArray(raw) || raw.length > 100 || raw.some(item => typeof item !== 'string' || item.length > 32 || item.trim() !== item || !CVE.test(item)) || new Set(raw).size !== raw.length || raw.join(',').length > 2000 || provider === 'cisa-kev' && raw.length !== 0 || provider === 'first-epss' && enabled && raw.length === 0) return null;
+function cves(raw: unknown, provider: IntelligenceProvider, sorted: boolean): string[] | null {
+  if (!Array.isArray(raw) || raw.length > 100 || raw.some(item => typeof item !== 'string' || item.length > 32 || item.trim() !== item || !CVE.test(item)) || new Set(raw).size !== raw.length || raw.join(',').length > 2000 || provider === 'cisa-kev' && raw.length !== 0) return null;
   const canonical = [...raw].sort() as string[];
   return sorted && canonical.some((item, index) => item !== raw[index]) ? null : canonical;
 }
@@ -24,7 +24,7 @@ export interface IntelligenceProviderState {
 export interface IntelligenceManagement { schemaVersion: 'intelligence-management-v1'; organisationId: string; dispatchAvailable: boolean; providers: [IntelligenceProviderState, IntelligenceProviderState] }
 function readProvider(raw: unknown, expected: IntelligenceProvider): IntelligenceProviderState | null {
   if (!record(raw) || !exact(raw, ['provider', 'revision', 'enabled', 'requestedCves', 'updatedAt', 'updatedBy', 'lastSuccessfulRefreshAt', 'nextAttemptAt', 'refreshInProgress', 'snapshotId', 'lastErrorCode']) || raw.provider !== expected || !revision(raw.revision) || typeof raw.enabled !== 'boolean' || !nullableInstant(raw.updatedAt) || !nullableInstant(raw.lastSuccessfulRefreshAt) || !nullableInstant(raw.nextAttemptAt) || typeof raw.refreshInProgress !== 'boolean' || !(raw.snapshotId === null || id(raw.snapshotId)) || !(raw.lastErrorCode === null || raw.lastErrorCode === 'INTELLIGENCE_PROVIDER_UNAVAILABLE')) return null;
-  const requestedCves = cves(raw.requestedCves, expected, raw.enabled, true);
+  const requestedCves = cves(raw.requestedCves, expected, true);
   if (requestedCves === null) return null;
   let updatedBy: IntelligenceProviderState['updatedBy'] = null;
   if (raw.updatedBy !== null) {
@@ -54,13 +54,18 @@ export function readProviderSnapshot(raw: unknown, organisationId: string, provi
 export interface IntelligenceConfigurationRequest { schemaVersion: 'intelligence-configuration-request-v1'; expectedRevision: number; enabled: boolean; requestedCves: string[] }
 export function intelligenceConfigurationRequest(provider: unknown, expectedRevision: unknown, enabled: unknown, requestedCves: unknown): IntelligenceConfigurationRequest | null {
   if (!isIntelligenceProvider(provider) || !revision(expectedRevision) || expectedRevision === Number.MAX_SAFE_INTEGER || typeof enabled !== 'boolean') return null;
-  const checked = cves(requestedCves, provider, enabled, false);
+  const checked = cves(requestedCves, provider, false);
   return checked === null ? null : { schemaVersion: 'intelligence-configuration-request-v1', expectedRevision, enabled, requestedCves: checked };
 }
 export function parseIntelligenceCves(value: string): string[] | null {
   if (value.length > 4096) return null;
   const values = value.trim() ? value.trim().split(/[\s,]+/) : [];
-  return cves(values, 'first-epss', false, false);
+  return cves(values, 'first-epss', false);
+}
+/** Enabled EPSS without a fixed selection looks up the active CVE findings. */
+export function epssSelection(provider: Pick<IntelligenceProviderState, 'enabled' | 'requestedCves'>): string {
+  if (provider.requestedCves.length) return `Fixed selection: ${provider.requestedCves.join(', ')}`;
+  return provider.enabled ? 'Follows the active CVE findings' : 'None';
 }
 export function intelligenceConfigurationPath(provider: unknown): string | null { return isIntelligenceProvider(provider) ? `/api/v1/intelligence/providers/${provider}/configuration` : null; }
 export function matchesIntelligenceConfiguration(raw: unknown, previous: IntelligenceManagement, provider: IntelligenceProvider, body: IntelligenceConfigurationRequest, actorId: string): IntelligenceManagement | null {

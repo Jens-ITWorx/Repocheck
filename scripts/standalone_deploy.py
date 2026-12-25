@@ -157,7 +157,33 @@ def validate_config(config: dict) -> dict[str, str]:
         raise DeploymentError(
             "Collector inventory requires Collector contact to be enabled."
         )
+    check_intelligence(config)
     return images
+
+
+def check_intelligence(config: dict) -> None:
+    """Refuse a feed refresh that is only half configured and can never succeed."""
+    enabled = {
+        name: config["services"][name]["environment"].get(
+            "REPOCHECK_INTELLIGENCE_REFRESH", "false"
+        )
+        == "true"
+        for name in ("api", "worker")
+    }
+    if not any(enabled.values()):
+        return
+    if not all(enabled.values()):
+        raise DeploymentError(
+            "Intelligence refresh must have the same setting in API and worker."
+        )
+    if all(
+        config["networks"][name].get("internal")
+        for name in config["services"]["worker"]["networks"]
+    ):
+        raise DeploymentError(
+            "Intelligence refresh needs an outbound network for the worker. "
+            "Add the feed network override or disable the refresh."
+        )
 
 
 def release_source(config: dict) -> tuple[str, str]:

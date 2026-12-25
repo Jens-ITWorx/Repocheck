@@ -25,7 +25,7 @@ export function ProjectsScreen() {
           if (cursor) router.replace("/projects");
           else reload();
         }} />
-        <AsyncState loading={loading} error={error} empty={data?.items.length === 0} emptyMessage="No projects are available in this organisation." onRetry={reload} />
+        <AsyncState loading={loading} error={error} empty={data?.items.length === 0} emptyTitle={cursor ? undefined : "No projects yet"} emptyMessage={cursor ? "No more projects on this page." : "Projects group the repositories of one product or team. Once a project has repositories and scans, this list leads to its risk, repositories and scan history. An administrator registers the first project with the form above."} emptyAction={cursor ? undefined : <Link href="/help#getting-started">Read the getting started steps</Link>} onRetry={reload} />
         {data && data.items.length > 0 && (
           <div className="table-wrap">
             <table className="data-table">

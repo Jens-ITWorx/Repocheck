@@ -73,7 +73,7 @@ export function TrendTable({ data }: { data: SecurityPostureDTO }) {
     <summary>Daily changes ({active.length} of {data.trend.length} days with changes)</summary>
     <button className="button button--quiet" type="button" onClick={() => {
       const scope = data.projectId ? 'project' : 'portfolio';
-      downloadCsv(postureTrendCsv(data), `vulnweave-${scope}-trend-${data.assessedAt.slice(0, 10)}.csv`);
+      downloadCsv(postureTrendCsv(data), `repocheck-${scope}-trend-${data.assessedAt.slice(0, 10)}.csv`);
     }}>Download daily changes (CSV)</button>
     <div className="table-wrap"><table className="data-table posture-trend-table">
       <caption className="muted">Distinct findings per transition and UTC day</caption>

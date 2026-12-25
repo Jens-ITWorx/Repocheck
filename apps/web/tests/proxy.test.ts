@@ -488,7 +488,7 @@ test('intelligence proxy is an exact read-only finding UUID route with an option
   assert.equal(calls, 1);
 });
 
-test('posture proxy admits only the read-only portfolio and project posture routes', async () => {
+test('posture proxy admits only the read-only portfolio, project posture and overview attention routes', async () => {
   const targets: string[] = [];
   const config = { apiBaseUrl: API_BASE_URL, allowDevelopment: false };
   const fetcher = (async (input, init) => {
@@ -496,7 +496,7 @@ test('posture proxy admits only the read-only portfolio and project posture rout
     assert.equal(init?.method, 'GET');
     return Response.json({ schemaVersion: 'security-posture-v1' });
   }) as typeof fetch;
-  for (const path of [['posture'], ['projects', FINDING_ID, 'posture']]) {
+  for (const path of [['posture'], ['projects', FINDING_ID, 'posture'], ['posture', 'attention']]) {
     const allowed = await proxyGet(request(`${path.join('/')}?windowDays=7`), path, config, fetcher);
     assert.equal(allowed.status, 200);
     assert.equal(allowed.headers.get('cache-control'), 'no-store');
@@ -504,12 +504,15 @@ test('posture proxy admits only the read-only portfolio and project posture rout
   assert.deepEqual(targets, [
     `${API_BASE_URL}/api/v1/posture?windowDays=7`,
     `${API_BASE_URL}/api/v1/projects/${FINDING_ID}/posture?windowDays=7`,
+    `${API_BASE_URL}/api/v1/posture/attention?windowDays=7`,
   ]);
-  for (const path of [['posture', FINDING_ID], ['projects', 'invalid', 'posture'], ['projects', FINDING_ID, 'posture', 'export']]) {
+  for (const path of [['posture', FINDING_ID], ['posture', 'attention', 'export'], ['posture', 'attentions'], ['projects', 'invalid', 'posture'],
+    ['projects', FINDING_ID, 'posture', 'export'], ['projects', FINDING_ID, 'posture', 'attention']]) {
     assert.equal((await proxyGet(request(path.join('/')), path, config, fetcher)).status, 400);
   }
   assert.equal((await proxyGet(request('posture', { method: 'POST' }), ['posture'], config, fetcher)).status, 405);
-  assert.equal(targets.length, 2);
+  assert.equal((await proxyGet(request('posture/attention', { method: 'POST' }), ['posture', 'attention'], config, fetcher)).status, 405);
+  assert.equal(targets.length, 3);
 });
 
 test('proxy allows only the exact GET scan-comparisons collection and leaves query validation to the API', async () => {

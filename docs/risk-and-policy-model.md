@@ -250,9 +250,9 @@ Historical RiskEvaluation rows are immutable.
 
 The fixed CISA KEV and FIRST EPSS refresh pipeline is activated only by the
 deployment's `REPOCHECK_INTELLIGENCE_REFRESH` switch and an administrator's
-revisioned tenant/provider configuration. EPSS requires an explicit bounded CVE
-selection; KEV uses its fixed catalogue. The worker reuses the existing provider
-lease, daily cache, backoff, immutable snapshots and parser budgets. Fetching
+revisioned tenant/provider configuration. EPSS follows the active CVE findings or
+uses a fixed bounded CVE selection; KEV uses its fixed catalogue. The worker
+reuses the existing provider lease, daily cache, backoff, immutable snapshots and parser budgets. Fetching
 happens outside database transactions. Configuration changes clear the old lease
 and a configuration-revision guard rechecks authority before accepting success
 or failure. No read or configuration HTTP request performs provider I/O.
@@ -260,9 +260,9 @@ or failure. No read or configuration HTTP request performs provider I/O.
 Feed settings can inspect the retained snapshot behind a provider's last
 successful refresh. The read verifies the exact tenant, provider, snapshot ID
 and stored digest before showing source and fetch times and source freshness
-at the server's assessment time. A source older than 48 hours remains stale
-after a successful refresh. The read returns metadata only and does not
-change a Finding's intelligence or risk.
+at the server's assessment time. An EPSS source older than 48 hours, or a KEV
+catalogue older than 14 days, remains stale after a successful refresh. The read
+returns metadata only and does not change a Finding's intelligence or risk.
 
 A separate bounded worker consumer applies accepted facts through
 `apply_finding_intelligence_context`, rather than inventing another scoring

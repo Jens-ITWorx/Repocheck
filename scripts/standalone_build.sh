@@ -17,8 +17,9 @@ git archive "$revision" | tar -xf - -C "$source"
 
 build_image() {
     local service="$1" recipe="$2" context="$3" tag output
+    shift 3
     tag="repocheck-standalone/$service:$revision"
-    docker buildx build --platform linux/amd64 --load --tag "$tag" \
+    docker buildx build --platform linux/amd64 --load "$@" --tag "$tag" \
         --label "org.opencontainers.image.revision=$revision" \
         --label "dev.vulnweave.source-tree=$tree" \
         --file "$source/$recipe" "$source/$context" >&2 || return 1
@@ -30,8 +31,10 @@ build_image() {
 postgres=$(build_image postgres deploy/postgres/Dockerfile deploy/postgres)
 minio=$(build_image minio deploy/minio/Dockerfile deploy/minio)
 redis=$(build_image redis deploy/redis/Dockerfile deploy/redis)
-api=$(build_image api apps/api/Dockerfile apps/api)
-worker=$(build_image worker services/worker/Dockerfile .)
+# These recipes run an unpinned "apk upgrade". A cached layer would silently
+# ship the packages of an earlier build.
+api=$(build_image api apps/api/Dockerfile apps/api --no-cache)
+worker=$(build_image worker services/worker/Dockerfile . --no-cache)
 web=$(build_image web apps/web/Dockerfile .)
 printf '# Repocheck commit %s, tree %s\n' "$revision" "$tree"
 printf 'REPOCHECK_RELEASE_REVISION=%s\nREPOCHECK_RELEASE_TREE=%s\n' "$revision" "$tree"

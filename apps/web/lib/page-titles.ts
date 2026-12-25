@@ -17,6 +17,7 @@ export const PAGE_TITLES = {
   '/findings': 'Findings',
   '/findings/[findingId]': 'Finding',
   '/findings/[findingId]/exceptions/[exceptionId]': 'Finding exception',
+  '/help': 'Help and glossary',
   '/lab/challenges': 'Lab challenges',
   '/lab/challenges/[challengeVersionId]': 'Lab challenge',
   '/lab/comparison': 'Lab run comparison',

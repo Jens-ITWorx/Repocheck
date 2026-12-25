@@ -24,7 +24,7 @@ export function ChecksScreen({ offset }: { offset: number }) {
 
   return <div className="workspace-page">
     <PageHeader eyebrow="Governance" title="Pull request checks"
-      description="Policy decisions posted to Gitea as the vulnweave/policy commit status. Each check belongs to one exact head commit." />
+      description="Policy decisions posted to Gitea as the Repocheck policy commit status (context vulnweave/policy). Each check belongs to one exact head commit." />
 
     <section className="section" aria-labelledby="integration-title">
       <div className="section-heading"><h2 id="integration-title">Gitea integration</h2></div>

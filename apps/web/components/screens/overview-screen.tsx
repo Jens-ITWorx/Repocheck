@@ -4,14 +4,16 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 
 import { readPostureWindow } from "../../lib/posture";
-import type { Page, FindingDTO, ScanDTO } from "../../lib/types";
+import type { Page, FindingDTO } from "../../lib/types";
 import { useApiQuery } from "../connection-provider";
 import { DemoRuntimeCard } from "../demo-runtime-card";
 import { DemoStoryGuide } from "../demo-story-guide";
+import { FirstRunChecklist } from "../getting-started";
 import { formatTimestamp, humanize } from "../../lib/view-models";
-import { AsyncState, RiskBadge, ShortId, StateBadge } from "../ui";
+import { AsyncState, RiskBadge, StateBadge } from "../ui";
 import { ActionQueuePreview } from "./action-queue-screen";
 import { OverviewCockpit } from "./overview-cockpit";
+import { OverviewSignals } from "./overview-signals";
 import "./overview.css";
 
 function FindingQueue({ band }: { band: "immediate" | "severe" }) {
@@ -22,7 +24,7 @@ function FindingQueue({ band }: { band: "immediate" | "severe" }) {
     <section className={`overview-queue overview-queue--${band}`} aria-labelledby={`queue-${band}`}>
       <div className="section-heading">
         <h3 id={`queue-${band}`}>{title}</h3>
-        <Link href={`/findings?${filters}`} aria-label={`Open all ${band} active findings`}>Open Findings <span aria-hidden="true">→</span></Link>
+        <Link href={`/findings?${filters}`} aria-label={`Open all ${band} active findings`}>Open findings <span aria-hidden="true">→</span></Link>
       </div>
       <AsyncState loading={loading} error={error} empty={data?.items.length === 0} emptyMessage="No active findings in this queue." onRetry={reload} />
       {data && data.items.length > 0 && (
@@ -48,10 +50,10 @@ function FindingQueue({ band }: { band: "immediate" | "severe" }) {
 
 export function OverviewScreen() {
   const windowDays = readPostureWindow(useSearchParams().get("window"));
-  const failedScans = useApiQuery<Page<ScanDTO>>("/api/v1/scans?state=failed&limit=8");
 
   return (
     <div className="workspace-page overview-page">
+      <FirstRunChecklist />
       <OverviewCockpit windowDays={windowDays} />
       <DemoStoryGuide />
       <DemoRuntimeCard />
@@ -66,24 +68,7 @@ export function OverviewScreen() {
 
       <ActionQueuePreview />
 
-      <section className="section" aria-labelledby="failed-scans-title">
-        <div className="section-heading"><h2 id="failed-scans-title">Recent failed scans</h2><Link href="/scans?state=failed">Scan history</Link></div>
-        <AsyncState loading={failedScans.loading} error={failedScans.error} empty={failedScans.data?.items.length === 0} emptyMessage="No failed scans are present in this page." onRetry={failedScans.reload} />
-        {failedScans.data && failedScans.data.items.length > 0 && (
-          <div className="table-wrap"><table className="data-table">
-            <caption className="muted">Most recent failed scan records</caption>
-            <thead><tr><th scope="col">Scan</th><th scope="col">State / stage</th><th scope="col">Created</th><th scope="col">Evidence</th></tr></thead>
-            <tbody>{failedScans.data.items.map((scan) => (
-              <tr key={scan.scanId}>
-                <th scope="row"><Link href={`/scans/${scan.scanId}`}><ShortId value={scan.scanId} /></Link></th>
-                <td><StateBadge state={scan.state} />{scan.stage && <span className="muted"> · {humanize(scan.stage)}</span>}</td>
-                <td>{formatTimestamp(scan.createdAt)}</td>
-                <td><Link href={`/evidence/${scan.evidenceId}`}>Retained metadata</Link></td>
-              </tr>
-            ))}</tbody>
-          </table></div>
-        )}
-      </section>
+      <OverviewSignals windowDays={windowDays} />
     </div>
   );
 }

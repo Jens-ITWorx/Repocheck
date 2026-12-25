@@ -447,6 +447,27 @@ def _all_pages(
             return pages
 
 
+def _legacy_view(
+    pages: list[dict[str, object]], *, counted: bool
+) -> list[dict[str, object]]:
+    """The legacy page envelope; the added total must count every page's items."""
+
+    total = sum(len(cast(list[object], page["items"])) for page in pages)
+    for page in pages:
+        assert page["total"] == (total if counted else None)
+    assert pages[0]["previousCursor"] is None
+    return [
+        {"items": page["items"], "nextCursor": page["nextCursor"]} for page in pages
+    ]
+
+
+def _current_as_legacy(
+    session: Session, organisation_id: str, limit: int, filters: dict[str, Any]
+) -> list[dict[str, object]]:
+    pages = _all_pages(current.list_findings, session, organisation_id, limit, filters)
+    return _legacy_view(pages, counted="risk_band" not in filters)
+
+
 def _items(pages: list[dict[str, object]]) -> list[dict[str, Any]]:
     return [
         cast(dict[str, Any], item)
@@ -467,7 +488,9 @@ def assert_reads_match_legacy(sessions: sessionmaker[Session], tenant: MixedTena
                     legacy.list_findings, session, org, limit, filters
                 )
                 actual = _all_pages(current.list_findings, session, org, limit, filters)
-                assert actual == expected, (filters, limit)
+                assert (
+                    _legacy_view(actual, counted="risk_band" not in filters) == expected
+                ), (filters, limit)
             non_empty += bool(_items(actual))
             assert current.export_findings(
                 session, organisation_id=org, now=_EXPORTED_AT, **filters
@@ -483,8 +506,9 @@ def assert_reads_match_legacy(sessions: sessionmaker[Session], tenant: MixedTena
             {"exception": "none"},
         ]
         for filters in single_rows:
-            assert _all_pages(
-                current.list_findings, session, org, 1, filters
+            assert _legacy_view(
+                _all_pages(current.list_findings, session, org, 1, filters),
+                counted="risk_band" not in filters,
             ) == _all_pages(legacy.list_findings, session, org, 1, filters)
 
         # Statuses, bands and transitions are really mixed, not a single value.
@@ -724,9 +748,13 @@ def assert_integrity_failures_match_legacy(
     for filters in _corrupt_cases(tenant):
         for limit in (3, 20, 250):
             with sessions() as session:
-                expected, actual = (
-                    _outcome(partial(_all_pages, read, session, org, limit, filters))
-                    for read in (legacy.list_findings, current.list_findings)
+                expected = _outcome(
+                    partial(
+                        _all_pages, legacy.list_findings, session, org, limit, filters
+                    )
+                )
+                actual = _outcome(
+                    partial(_current_as_legacy, session, org, limit, filters)
                 )
             assert actual == expected, (filters, limit)
     with sessions() as session:

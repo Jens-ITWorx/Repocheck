@@ -5,27 +5,39 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import { ApiError } from "../../lib/api";
-import { findingScopePath, readFindingScopePage, type FindingScopeOption, type FindingScopeResource } from "../../lib/finding-scope";
+import type { FindingScopeOption } from "../../lib/finding-scope";
 import { canChangeWork, WORK_STATUS_LABELS } from "../../lib/finding-work";
 import { BULK_LIMIT, bulkBody, bulkSummary, readBulkResult, refusalText, type BulkChange, type BulkResult } from "../../lib/triage-bulk";
-import type { FindingDTO, Page } from "../../lib/types";
+import type { FindingDTO, FindingPage, Page } from "../../lib/types";
 import { useApiQuery, useConnection } from "../connection-provider";
 import {
   appendQuery,
   applyFindingFilters,
   clearFindingFilters,
+  FINDING_SEARCH_MAX_LENGTH,
+  FINDING_SORT_OPTIONS,
   findingApiPath,
+  findingPageRange,
   findingQueueContext,
   findingQueueDetailPath,
+  findingSortLabel,
+  findingSortOption,
   findingTransitionDetails,
   formatTimestamp,
   humanize,
+  MIN_AGE_DAYS_MAX,
+  minAgeDaysValue,
   readFindingSearch,
+  searchTextValue,
   updateFindingCursor,
   updateFindingLimit,
+  updateFindingSort,
 } from "../../lib/view-models";
+import { ScopeFilter, scopeOption } from "../scope-filter";
 import { AsyncState, PageHeader, Pagination, RiskBadge, ShortId, StateBadge } from "../ui";
 import { FindingViewsPanel } from "./finding-views-panel";
+import { FINDINGS_FIRST_USE } from "../../lib/onboarding";
+import { RiskBandHelp } from "../getting-started";
 import { FindingTypeGlyph, RiskBandStrip, ScoreMeter, rowBand } from "./findings-triage";
 import { WorkAssigneePicker } from "./work-assignee-picker";
 
@@ -34,45 +46,6 @@ export function FindingsScreen() {
   // A new connection starts a fresh interaction context. Filter and page
   // changes keep the workspace (and its table) mounted; see FindingsWorkspace.
   return <FindingsWorkspace key={String(sessionVersion)} />;
-}
-
-function projectOption(projectId: string | undefined): FindingScopeOption | null {
-  return projectId ? { id: projectId, label: `Project ${projectId.slice(0, 8)}` } : null;
-}
-
-function repositoryOption(repositoryId: string | undefined): FindingScopeOption | null {
-  return repositoryId ? { id: repositoryId, label: `Repository ${repositoryId.slice(0, 8)}` } : null;
-}
-
-function FindingScopeFilter({ resource, organisationId, projectId = "", selection, onSelect }: {
-  resource: FindingScopeResource;
-  organisationId?: string;
-  projectId?: string;
-  selection: FindingScopeOption | null;
-  onSelect: (option: FindingScopeOption | null) => void;
-}) {
-  const [cursor, setCursor] = useState<string | null>(null);
-  const query = useApiQuery<unknown>(organisationId ? findingScopePath(resource, cursor, projectId) : null);
-  const page = organisationId ? readFindingScopePage(query.data, resource, organisationId, cursor, projectId) : null;
-  const label = resource === "projects" ? "Project" : "Repository";
-  const selected = page?.items.some(item => item.id === selection?.id) ? null : selection;
-  const failed = query.error || (!query.loading && query.data !== null && !page);
-  return <div className="field">
-    <label className="field"><span>{label}</span>
-      <select name={resource === "projects" ? "projectId" : "repositoryId"} value={selection?.id ?? ""}
-        onChange={event => { onSelect(page?.items.find(item => item.id === event.currentTarget.value) ?? null); }}>
-        <option value="">All {resource}</option>
-        {page?.items.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
-        {selected && <option value={selected.id}>{selected.label}</option>}
-      </select>
-    </label>
-    {(page?.nextCursor || cursor !== null) && <div role="group" aria-label={`${label} filter pages`}>
-      <Pagination nextCursor={page?.nextCursor ?? null} loading={query.loading}
-        onNext={() => { if (page?.nextCursor) setCursor(page.nextCursor); }}
-        onReset={cursor !== null ? () => setCursor(null) : undefined} />
-    </div>}
-    {failed && <button className="button button--quiet" type="button" onClick={query.reload}>Retry {resource}</button>}
-  </div>;
 }
 
 function FindingsWorkspace() {
@@ -87,9 +60,9 @@ function FindingsWorkspace() {
   const actorId = connection?.actor.actor_id ?? null;
   const queryPath = findingApiPath(search, actorId);
   // Previous results stay visible (marked busy) while a new filter or page loads.
-  const findings = useApiQuery<Page<FindingDTO>>(queryPath, { keepPrevious: true });
-  const [selectedProject, setSelectedProject] = useState<FindingScopeOption | null>(() => projectOption(search.projectId));
-  const [selectedRepository, setSelectedRepository] = useState<FindingScopeOption | null>(() => repositoryOption(search.repositoryId));
+  const findings = useApiQuery<FindingPage<FindingDTO>>(queryPath, { keepPrevious: true });
+  const [selectedProject, setSelectedProject] = useState<FindingScopeOption | null>(() => scopeOption("projects", search.projectId));
+  const [selectedRepository, setSelectedRepository] = useState<FindingScopeOption | null>(() => scopeOption("repositories", search.repositoryId));
   const organisationId = connection?.organisation.id;
 
   const navigate = (query: string) => router.push(query ? `${pathname}?${query}` : pathname);
@@ -109,6 +82,10 @@ function FindingsWorkspace() {
       assignee: String(form.get("assignee") ?? ""),
       overdue: form.get("overdue") === "true" ? "true" : "",
       exception: String(form.get("exception") ?? "") as typeof search.exception,
+      q: searchTextValue(String(form.get("q") ?? "")),
+      fixAvailable: String(form.get("fixAvailable") ?? "") as typeof search.fixAvailable,
+      kev: String(form.get("kev") ?? "") as typeof search.kev,
+      minAgeDays: minAgeDaysValue(String(form.get("minAgeDays") ?? "")),
     });
     navigate(query);
   };
@@ -129,8 +106,8 @@ function FindingsWorkspace() {
   const [searchContext, setSearchContext] = useState(rawSearch);
   if (searchContext !== rawSearch) {
     setSearchContext(rawSearch);
-    setSelectedProject(projectOption(search.projectId));
-    setSelectedRepository(repositoryOption(search.repositoryId));
+    setSelectedProject(scopeOption("projects", search.projectId));
+    setSelectedRepository(scopeOption("repositories", search.repositoryId));
     setSelection({ page: null, ids: new Set() });
     setMemberLookup(null);
     setBulkDue("");
@@ -184,8 +161,12 @@ function FindingsWorkspace() {
     }
   };
 
-  const secondaryFilters = [search.type, search.repositoryId, search.scanId, search.change, search.workStatus, search.assignee, search.exception, search.overdue === "true" ? "1" : ""]
+  const secondaryFilters = [search.type, search.repositoryId, search.scanId, search.change, search.workStatus, search.assignee, search.exception, search.overdue === "true" ? "1" : "",
+    search.fixAvailable, search.kev, search.minAgeDays]
     .filter(Boolean).length;
+  const sortLabel = findingSortLabel(search);
+  const matching = findings.data ? findingPageRange(findings.data.total, rows.length) : null;
+  const previousCursor = findings.data?.previousCursor ?? null;
 
   return (
     <div className="workspace-page findings-page">
@@ -202,6 +183,8 @@ function FindingsWorkspace() {
         </div>}
         <form key={rawSearch} className="filter-panel" onSubmit={applyFilters}>
           <div className="filter-panel__primary">
+            <label className="field finding-search"><span>Search</span><input name="q" type="search" autoComplete="off" spellCheck={false}
+              maxLength={FINDING_SEARCH_MAX_LENGTH} placeholder="CVE, package or rule ID" aria-describedby="finding-search-hint" defaultValue={search.q} /></label>
             <label className="field"><span>State</span><select name="state" defaultValue={search.state}>
               <option value="">All states</option><option value="active">Active</option><option value="resolved">Resolved</option><option value="historical">Historical</option>
             </select></label>
@@ -211,7 +194,7 @@ function FindingsWorkspace() {
             <label className="field"><span>Severity</span><select name="severity" defaultValue={search.severity}>
               <option value="">All severities</option><option value="critical">Critical</option><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option><option value="unknown">Unknown</option>
             </select></label>
-            <FindingScopeFilter resource="projects" organisationId={organisationId} selection={selectedProject}
+            <ScopeFilter resource="projects" organisationId={organisationId} selection={selectedProject}
               onSelect={option => { setSelectedProject(option); setSelectedRepository(null); }} />
             <div className="filter-panel__actions">
               <button className="button button--primary" type="submit">Apply</button>
@@ -224,7 +207,7 @@ function FindingsWorkspace() {
             <label className="field"><span>Type</span><select name="type" defaultValue={search.type}>
               <option value="">All types</option><option value="vulnerability">Vulnerability</option><option value="misconfiguration">Misconfiguration</option><option value="secret">Secret</option><option value="license">License</option>
             </select></label>
-              <FindingScopeFilter key={selectedProject?.id ?? ""} resource="repositories" organisationId={organisationId}
+              <ScopeFilter key={selectedProject?.id ?? ""} resource="repositories" organisationId={organisationId}
                 projectId={selectedProject?.id} selection={selectedRepository} onSelect={setSelectedRepository} />
               <label className="field"><span>Observed by scan</span><input name="scanId" type="text" inputMode="text" autoComplete="off" placeholder="Scan ID" defaultValue={search.scanId} /></label>
               <label className="field"><span>Latest transition</span><select name="change" defaultValue={search.change}>
@@ -241,20 +224,37 @@ function FindingsWorkspace() {
               <label className="field"><span>Exception</span><select name="exception" defaultValue={search.exception}>
                 <option value="">With or without</option><option value="effective">Exception in effect</option><option value="none">No exception</option>
               </select></label>
+              <label className="field"><span>Fix available</span><select name="fixAvailable" defaultValue={search.fixAvailable}>
+                <option value="">With or without a fix</option><option value="true">Fix available</option><option value="false">No fixed version</option>
+              </select></label>
+              <label className="field"><span>Known exploited (CISA KEV)</span><select name="kev" defaultValue={search.kev}>
+                <option value="">Listed or not</option><option value="true">In KEV</option><option value="false">Not in KEV</option>
+              </select></label>
+              <label className="field"><span>First seen at least (days ago)</span><input name="minAgeDays" type="number" inputMode="numeric"
+                min={1} max={MIN_AGE_DAYS_MAX} step={1} placeholder="Any age" defaultValue={search.minAgeDays} /></label>
               <label className="checkbox-field"><input type="checkbox" name="overdue" value="true" defaultChecked={search.overdue === "true"} /><span>Only overdue work</span></label>
             </div>
-            <p className="muted">“New” and “regressed” match the latest recorded change across all dates.</p>
+            <p className="muted">“New” and “regressed” match the latest recorded change across all dates. “Fix available” means the scanner reported a fixed version; KEV uses the retained CISA records for a vulnerability’s CVE.</p>
           </details>
         </form>
+        <p id="finding-search-hint" className="visually-hidden">Matches text in the CVE or rule ID, the component or package, and the title.</p>
         {search.scanId && <p className="muted">Showing the current status of findings seen in scan <ShortId value={search.scanId} />.</p>}
       </section>
 
       <section className="section" aria-labelledby="finding-results-title">
-        <div className="section-heading"><h2 id="finding-results-title">Results</h2>{rows.length > 0 && <span className="muted">{rows.length} on this page · newest first</span>}</div>
+        <div className="section-heading">
+          <div className="section-heading__copy"><h2 id="finding-results-title">Results</h2>
+            {findings.data && <span className="muted" role="status">{matching ?? (rows.length > 0 ? `${rows.length} on this page` : "")}</span>}</div>
+          <label className="field findings-sort"><span>Sort by</span><select value={findingSortOption(search)}
+            onChange={(event) => navigate(updateFindingSort(rawSearch, event.target.value))}>
+            {FINDING_SORT_OPTIONS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+          </select></label>
+        </div>
         {queryPath === null && <p role="status">Reconnect to show findings assigned to you.</p>}
-        <AsyncState loading={findings.loading && !findings.refreshing} error={findings.error} empty={!findings.refreshing && findings.data?.items.length === 0} emptyMessage="No findings match these filters. Adjust the filters or clear them to broaden the view." onRetry={findings.reload} />
+        <AsyncState loading={findings.loading && !findings.refreshing} error={findings.error} empty={!findings.refreshing && findings.data?.items.length === 0} emptyMessage={rawSearch ? "No findings match these filters. Adjust the filters or clear them to broaden the view." : FINDINGS_FIRST_USE.message} emptyTitle={rawSearch ? undefined : FINDINGS_FIRST_USE.title} emptyAction={rawSearch ? undefined : <Link href="/help#getting-started">Getting started steps</Link>} onRetry={findings.reload} />
         {findings.refreshing && <p className="muted" role="status">Updating results…</p>}
         {rows.length > 0 && <RiskBandStrip rows={rows} rawSearch={rawSearch} activeBand={search.riskBand} />}
+        {rows.length > 0 && <RiskBandHelp />}
         {canBulk && <span className="visually-hidden" role="status">{visibleSelected.size > 0 ? `${visibleSelected.size} selected. Bulk actions are available above the table.` : ""}</span>}
         {canBulk && visibleSelected.size > 0 && <div id="finding-bulk-actions" tabIndex={-1} className="bulk-bar" role="group" aria-label="Bulk changes for selected findings">
           <span className="bulk-bar__count">{visibleSelected.size} of {rows.length} selected{visibleSelected.size > BULK_LIMIT ? ` (at most ${BULK_LIMIT} per change)` : ""}</span>
@@ -293,7 +293,7 @@ function FindingsWorkspace() {
         </div>}
         {findings.data && findings.data.items.length > 0 && (
           <div className="table-wrap" aria-busy={findings.refreshing}><table className="data-table findings-table" role="table">
-            <caption className="visually-hidden">Findings by first seen date, newest first</caption>
+            <caption className="visually-hidden">Findings sorted by {sortLabel.toLowerCase()}</caption>
             <thead role="rowgroup"><tr role="row">{canBulk && <th scope="col" role="columnheader" className="finding-select"><label><input type="checkbox" aria-label="Select all findings on this page"
               ref={input => { if (input) input.indeterminate = visibleSelected.size > 0 && visibleSelected.size < rows.length; }}
               checked={rows.length > 0 && visibleSelected.size === rows.length} disabled={bulkPending}
@@ -309,7 +309,7 @@ function FindingsWorkspace() {
             </tr></thead>
             <tbody role="rowgroup">{findings.data.items.map((finding) => {
               const identity = [finding.componentIdentity, finding.installedVersion].filter(Boolean).join(" · ");
-              const owner = finding.work.assigneeUserId ? (finding.work.assigneeUserId === actorId ? "Owner: you" : "Owner: a member") : "Unassigned";
+              const owner = finding.work.assigneeUserId ? (finding.work.assigneeUserId === actorId ? "Owner: you" : "Owner: another member") : "Unassigned";
               const transition = finding.latestTransition
                 ? `${humanize(finding.latestTransition.kind)} · ${formatTimestamp(finding.latestTransition.createdAt)}`
                 : "No recorded change";
@@ -366,6 +366,7 @@ function FindingsWorkspace() {
           onNext={() => {
             if (findings.data?.nextCursor) navigate(updateFindingCursor(rawSearch, findings.data.nextCursor));
           }}
+          onPrevious={previousCursor ? () => navigate(updateFindingCursor(rawSearch, previousCursor)) : undefined}
           onReset={search.cursor ? () => navigate(updateFindingCursor(rawSearch, null)) : undefined}
           loading={findings.loading}
         />}

@@ -10,9 +10,10 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING, cast
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import Table, bindparam, func, select, tuple_, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
+from sqlalchemy.orm.attributes import set_committed_value
 
 from repocheck_api.adapters.sdk import FindingType, Severity
 from repocheck_api.models import (
@@ -606,43 +607,15 @@ def _verify_evaluation(
         raise _invalid() from None
 
 
-def _evaluation_for_result(
-    session: Session,
+def _new_evaluation(
     *,
     organisation_id: str,
     finding_id: str,
     model: RiskModelVersion,
     result: RiskResultV1,
 ) -> RiskEvaluation:
-    _context_sources(
-        session,
-        organisation_id=organisation_id,
-        finding_id=finding_id,
-        context=result.input.context,
-    )
-    existing = session.scalar(
-        select(RiskEvaluation)
-        .where(
-            RiskEvaluation.organisation_id == organisation_id,
-            RiskEvaluation.finding_id == finding_id,
-            RiskEvaluation.model_version_id == model.id,
-            RiskEvaluation.input_digest == result.input_digest,
-        )
-        .with_for_update()
-    )
-    if existing is not None:
-        expected, _ = _verify_evaluation(
-            session,
-            existing,
-            expected_organisation_id=organisation_id,
-            expected_finding_id=finding_id,
-        )
-        if expected.as_dict() != result.as_dict():
-            raise _invalid()
-        return existing
-
     payload = result.as_dict()
-    row = RiskEvaluation(
+    return RiskEvaluation(
         id=new_id(),
         organisation_id=organisation_id,
         finding_id=finding_id,
@@ -655,44 +628,12 @@ def _evaluation_for_result(
         score=result.score,
         band=result.band,
     )
-    session.add(row)
-    session.flush()
-    return row
 
 
-def _set_cursor(
-    session: Session,
-    *,
-    organisation_id: str,
-    finding_id: str,
-    evaluation_id: str,
-) -> None:
-    cursor = session.scalar(
-        select(FindingRiskCursor)
-        .where(
-            FindingRiskCursor.organisation_id == organisation_id,
-            FindingRiskCursor.finding_id == finding_id,
-        )
-        .with_for_update()
-    )
-    if cursor is None:
-        session.add(
-            FindingRiskCursor(
-                id=new_id(),
-                organisation_id=organisation_id,
-                finding_id=finding_id,
-                evaluation_id=evaluation_id,
-            )
-        )
-        session.flush()
-        return
-    if cursor.organisation_id != organisation_id or cursor.finding_id != finding_id:
-        raise _invalid()
-    _canonical_uuid(cursor.id)
-    if cursor.evaluation_id != evaluation_id:
-        cursor.evaluation_id = evaluation_id
-        cursor.updated_at = func.now()
-        session.flush()
+# Findings evaluated per prefetch/flush round trip. Each Finding's evaluation
+# is decided exactly as for a single Finding; the batch only replaces the
+# per-Finding lookups with one locked query per table.
+_BATCH_SIZE = 500
 
 
 def _evaluate_locked(
@@ -703,37 +644,71 @@ def _evaluate_locked(
 ) -> tuple[RiskEvaluation, ...]:
     if not findings:
         return ()
-    model, definition, activation_sequence, _ = _selected_model(
-        session, organisation.id
-    )
+    selected = _selected_model(session, organisation.id)
+    persisted: list[RiskEvaluation] = []
+    for start in range(0, len(findings), _BATCH_SIZE):
+        persisted.extend(
+            _evaluate_batch(
+                session,
+                organisation=organisation,
+                findings=findings[start : start + _BATCH_SIZE],
+                selected=selected,
+            )
+        )
+    return tuple(persisted)
+
+
+def _evaluate_batch(
+    session: Session,
+    *,
+    organisation: Organisation,
+    findings: Sequence[Finding],
+    selected: tuple[
+        RiskModelVersion, RiskModelDefinitionV1, int, RiskModelActivation | None
+    ],
+) -> list[RiskEvaluation]:
+    from repocheck_api.risk.intelligence_context import BatchContextSourceReads
+
+    model, definition, activation_sequence, _ = selected
+    finding_ids = [item.id for item in findings]
     contexts: dict[str, RiskContextV1] = {}
     context_rows = session.scalars(
         select(FindingRiskContext)
         .where(
             FindingRiskContext.organisation_id == organisation.id,
-            FindingRiskContext.finding_id.in_([item.id for item in findings]),
+            FindingRiskContext.finding_id.in_(finding_ids),
         )
         .order_by(FindingRiskContext.finding_id)
         .with_for_update()
     ).all()
-    for row in context_rows:
-        _canonical_uuid(row.id)
-        if row.finding_id in contexts:
+    for context_row in context_rows:
+        _canonical_uuid(context_row.id)
+        if context_row.finding_id in contexts:
             raise _invalid()
-        context = RiskContextV1.from_dict(cast(dict[str, object], row.snapshot))
+        context = RiskContextV1.from_dict(cast(dict[str, object], context_row.snapshot))
         if (
-            row.organisation_id != organisation.id
-            or row.context_digest != context.context_digest
+            context_row.organisation_id != organisation.id
+            or context_row.context_digest != context.context_digest
             or (context.data_mode == "synthetic" and organisation.mode != "demo")
         ):
             raise _invalid()
+        contexts[context_row.finding_id] = context
+    # One prefetch answers every V2 provenance read of this batch; a read it
+    # cannot answer falls back to the single-row query.
+    reads = BatchContextSourceReads(
+        session,
+        organisation_id=organisation.id,
+        findings=findings,
+        contexts=[item for item in contexts.values() if type(item) is RiskContextV2],
+    )
+    for finding_id, context in contexts.items():
         _context_sources(
             session,
             organisation_id=organisation.id,
-            finding_id=row.finding_id,
+            finding_id=finding_id,
             context=context,
+            reads=reads,
         )
-        contexts[row.finding_id] = context
 
     prepared: list[tuple[Finding, RiskResultV1]] = []
     for finding in findings:
@@ -746,23 +721,113 @@ def _evaluate_locked(
         )
         prepared.append((finding, evaluate_risk(inputs, model=definition)))
 
-    persisted: list[RiskEvaluation] = []
     for finding, result in prepared:
-        evaluation = _evaluation_for_result(
+        _context_sources(
             session,
             organisation_id=organisation.id,
             finding_id=finding.id,
-            model=model,
-            result=result,
+            context=result.input.context,
+            reads=reads,
         )
-        _set_cursor(
-            session,
-            organisation_id=organisation.id,
-            finding_id=finding.id,
-            evaluation_id=evaluation.id,
+    existing = {
+        (row.finding_id, row.input_digest): row
+        for row in session.scalars(
+            select(RiskEvaluation)
+            .where(
+                RiskEvaluation.organisation_id == organisation.id,
+                RiskEvaluation.model_version_id == model.id,
+                tuple_(RiskEvaluation.finding_id, RiskEvaluation.input_digest).in_(
+                    [(finding.id, result.input_digest) for finding, result in prepared]
+                ),
+            )
+            .order_by(RiskEvaluation.finding_id, RiskEvaluation.input_digest)
+            .with_for_update()
         )
-        persisted.append(evaluation)
-    return tuple(persisted)
+    }
+    cursors = {
+        row.finding_id: row
+        for row in session.scalars(
+            select(FindingRiskCursor)
+            .where(
+                FindingRiskCursor.organisation_id == organisation.id,
+                FindingRiskCursor.finding_id.in_(finding_ids),
+            )
+            .order_by(FindingRiskCursor.finding_id)
+            .with_for_update()
+        )
+    }
+
+    persisted: list[RiskEvaluation] = []
+    created = False
+    for finding, result in prepared:
+        row = existing.get((finding.id, result.input_digest))
+        if row is not None:
+            expected, _ = _verify_evaluation(
+                session,
+                row,
+                expected_organisation_id=organisation.id,
+                expected_finding_id=finding.id,
+                reads=reads,
+            )
+            if expected.as_dict() != result.as_dict():
+                raise _invalid()
+        else:
+            row = _new_evaluation(
+                organisation_id=organisation.id,
+                finding_id=finding.id,
+                model=model,
+                result=result,
+            )
+            session.add(row)
+            created = True
+        persisted.append(row)
+    if created:
+        # Cursors reference the evaluations: insert those first.
+        session.flush()
+
+    moved: list[tuple[FindingRiskCursor, str]] = []
+    for finding, evaluation in zip(findings, persisted, strict=True):
+        cursor = cursors.get(finding.id)
+        if cursor is None:
+            session.add(
+                FindingRiskCursor(
+                    id=new_id(),
+                    organisation_id=organisation.id,
+                    finding_id=finding.id,
+                    evaluation_id=evaluation.id,
+                )
+            )
+            continue
+        if cursor.organisation_id != organisation.id or cursor.finding_id != finding.id:
+            raise _invalid()
+        _canonical_uuid(cursor.id)
+        if cursor.evaluation_id != evaluation.id:
+            moved.append((cursor, evaluation.id))
+    session.flush()
+    if moved:
+        # The same UPDATE the ORM issued per cursor (new evaluation, transaction
+        # time), sent as one executemany instead of one round trip per row.
+        table = cast(Table, FindingRiskCursor.__table__)
+        session.execute(
+            update(table)
+            .where(
+                table.c.organisation_id == bindparam("b_organisation_id"),
+                table.c.id == bindparam("b_id"),
+            )
+            .values(evaluation_id=bindparam("b_evaluation_id"), updated_at=func.now()),
+            [
+                {
+                    "b_organisation_id": organisation.id,
+                    "b_id": cursor.id,
+                    "b_evaluation_id": evaluation_id,
+                }
+                for cursor, evaluation_id in moved
+            ],
+        )
+        for cursor, evaluation_id in moved:
+            set_committed_value(cursor, "evaluation_id", evaluation_id)
+            session.expire(cursor, ["updated_at"])
+    return persisted
 
 
 def _finding_rows(
@@ -792,13 +857,27 @@ def evaluate_findings(
     if not checked_ids:
         return ()
     organisation = _lock_organisation(session, canonical_org)
-    findings = _finding_rows(
-        session, organisation_id=canonical_org, finding_ids=checked_ids
-    )
-    if tuple(item.id for item in findings) != checked_ids:
-        raise _invalid()
-    rows = _evaluate_locked(session, organisation=organisation, findings=findings)
-    return tuple(row.id for row in rows)
+    selected: (
+        tuple[RiskModelVersion, RiskModelDefinitionV1, int, RiskModelActivation | None]
+        | None
+    ) = None
+    evaluation_ids: list[str] = []
+    # Lock and evaluate the Findings in ascending ID batches instead of loading
+    # every Finding of a large scan at once.
+    for start in range(0, len(checked_ids), _BATCH_SIZE):
+        batch_ids = checked_ids[start : start + _BATCH_SIZE]
+        findings = _finding_rows(
+            session, organisation_id=canonical_org, finding_ids=batch_ids
+        )
+        if tuple(item.id for item in findings) != batch_ids:
+            raise _invalid()
+        if selected is None:
+            selected = _selected_model(session, organisation.id)
+        rows = _evaluate_batch(
+            session, organisation=organisation, findings=findings, selected=selected
+        )
+        evaluation_ids.extend(row.id for row in rows)
+    return tuple(evaluation_ids)
 
 
 def recalculate_organisation_risk(

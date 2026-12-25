@@ -5248,6 +5248,13 @@ Index(
     Finding.first_seen_at,
     Finding.id,
 )
+# Finding Explorer order by last-seen time (lastSeenAt, findingId) per tenant.
+Index(
+    "ix_findings_org_last_seen",
+    Finding.organisation_id,
+    Finding.last_seen_at,
+    Finding.id,
+)
 # Repository filter and the (organisation_id, repository_id) foreign key.
 Index("ix_findings_org_repository", Finding.organisation_id, Finding.repository_id)
 # Every audit proof lookup filters one tenant and one target id.

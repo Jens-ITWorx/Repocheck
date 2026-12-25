@@ -6,6 +6,7 @@ import { useState, type FormEvent } from "react";
 
 import { ApiError } from "../../lib/api";
 import { downloadCsv } from "../../lib/csv";
+import type { FindingScopeOption } from "../../lib/finding-scope";
 import { riskEvaluationPage } from "../../lib/risk-evaluation";
 import {
   actionQueueApiPath, actionQueueCursorParams, actionQueueFindingParams, actionQueueFindingPath, actionQueueFindingsPage, actionQueuePageCsv, actionQueuePostureReturnPath, actionQueueSelectionParams, findingSlaQueuePage, formatSlaAge,
@@ -17,7 +18,9 @@ import type { ActionQueueDTO, SlaPolicyReferenceDTO, SlaStatus } from "../../lib
 import { formatTimestamp, humanize } from "../../lib/view-models";
 import { useApiQuery, useConnection } from "../connection-provider";
 import { useApiOperation } from "../use-api-operation";
+import { ScopeFilter, scopeOption } from "../scope-filter";
 import { AsyncState, PageHeader, Pagination, RiskBadge, ShortId } from "../ui";
+import { RiskBandHelp } from "../getting-started";
 
 function invalidResponse(): ApiError {
   return new ApiError("The SLA response could not be verified.", 502, "INVALID_SLA_RESPONSE");
@@ -25,7 +28,7 @@ function invalidResponse(): ApiError {
 
 function downloadQueuePage(data: ActionQueueDTO) {
   const stamp = data.assessedAt.slice(0, 19).replaceAll(':', '').replace('T', '-');
-  downloadCsv(actionQueuePageCsv(data), `vulnweave-action-queue-page-${stamp}Z.csv`);
+  downloadCsv(actionQueuePageCsv(data), `repocheck-action-queue-page-${stamp}Z.csv`);
 }
 
 function SlaStatusBadge({ status }: { status: SlaStatus }) {
@@ -190,6 +193,13 @@ export function ActionQueuePreview() {
   </section>;
 }
 
+/** Project picker by name; the form is keyed by the URL, so a new search restores the selection. */
+function QueueProjectFilter({ projectId }: { projectId: string }) {
+  const { connection } = useConnection();
+  const [selection, setSelection] = useState<FindingScopeOption | null>(() => scopeOption("projects", projectId));
+  return <ScopeFilter resource="projects" organisationId={connection?.organisation.id} selection={selection} onSelect={setSelection} />;
+}
+
 export function ActionQueueScreen() {
   const router = useRouter();
   const rawSearch = useSearchParams().toString();
@@ -215,11 +225,11 @@ export function ActionQueueScreen() {
     <section className="section" aria-labelledby="action-queue-filters-title">
       <div className="section-heading"><h2 id="action-queue-filters-title">Queue filters</h2></div>
       <form key={rawSearch} className="filter-bar" onSubmit={apply}>
-        <label className="field"><span>Project ID</span><input name="projectId" autoComplete="off" defaultValue={search.projectId} placeholder="All projects or project UUID" aria-describedby="action-queue-filter-help" /></label>
+        <QueueProjectFilter projectId={search.projectId} />
         <label className="field"><span>SLA status</span><select name="status" defaultValue={search.status}>
           <option value="">All active findings</option>{SLA_QUEUE_STATUSES.map((status) => <option key={status} value={status}>{slaStatusLabel(status)}</option>)}
         </select></label>
-        <label className="field"><span>Risk band</span><select name="riskBand" defaultValue={search.riskBand}>
+        <label className="field"><span>Current risk</span><select name="riskBand" defaultValue={search.riskBand}>
           <option value="">Any risk band</option>{SLA_QUEUE_RISK_BANDS.map((band) => <option key={band} value={band}>{band === "not_evaluated" ? "Risk not evaluated" : humanize(band)}</option>)}
         </select></label>
         <label className="field"><span>Rows per page</span><select name="limit" defaultValue={String(search.limit)}>
@@ -241,10 +251,11 @@ export function ActionQueueScreen() {
       })}
     </nav>
     <section className="section" aria-labelledby="action-queue-results-title" aria-busy={query.loading}>
-      <div className="section-heading"><h2 id="action-queue-results-title">Server-assessed queue</h2><div>
+      <div className="section-heading"><h2 id="action-queue-results-title">Queue</h2><div>
         {data && data.items.length > 0 && <button className="button button--quiet" type="button" onClick={() => downloadQueuePage(data)}>Download this page (CSV)</button>}
         <button className="button button--quiet" type="button" onClick={query.reload} disabled={query.loading || !!search.error}>Reload page</button>
       </div></div>
+      <RiskBandHelp />
       {rejected ? <div className="async-state async-state--error" role="alert">
         <div><h3>The queue request was rejected</h3><p>Apply the filters to discard an expired, stale or incompatible cursor and start a new assessment.</p></div>
         <button className="button button--quiet" type="button" onClick={() => navigate(actionQueueCursorParams(search, null))}>First page</button>

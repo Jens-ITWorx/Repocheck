@@ -616,9 +616,13 @@ Examples:
 The application switch `REPOCHECK_INTELLIGENCE_REFRESH` defaults to `false`.
 Enable it consistently for API and worker only in an environment authorized for
 the fixed public CISA KEV and FIRST EPSS lookups. Tenant administrators separately
-enable each feed in Settings → Intelligence. EPSS uses an explicit bounded CVE
-selection; no browser-supplied endpoint or credential is accepted. Reading a
-Finding or refreshing the settings view never performs network I/O.
+enable each feed in Settings → Intelligence. EPSS follows the active CVE findings,
+or a fixed bounded CVE selection when the administrator enters one; no
+browser-supplied endpoint or credential is accepted. Reading a Finding or
+refreshing the settings view never performs network I/O.
+
+While both feeds are off, a real Finding scores at most 35 (critical severity
+plus an available fix): known exploitation and EPSS stay unknown and add nothing.
 
 The worker reuses the durable provider lease, daily cache and failure backoff;
 HTTP fetches happen outside database transactions. Disabling or changing the
@@ -627,11 +631,13 @@ is retained after failure, with its actual freshness, and historical risk contex
 keep their original inputs. Synthetic demo organisations never dispatch live feed
 requests. The UI distinguishes a saved configuration from deployment availability.
 
-Local Compose passes the switch to both application services. A production
-deployment keeps the worker on its internal data network; live feed egress
-requires a deliberate network change by the operator. This source addition
-neither changes that network nor proves live provider connectivity. Its operational acceptance remains part of the deferred
-final deployment validation.
+Local Compose and the standalone stack pass the switch to both application
+services. The standalone stack keeps the worker on its internal data network by
+default; live feed egress is a deliberate operator change with a private Compose
+override. `standalone_deploy.py` refuses the switch when it differs between API
+and worker or when the worker has no outbound network. See
+[threat intelligence in the standalone guide](../deploy/standalone/README.md#threat-intelligence)
+for the steps, what this opens and how to undo it.
 
 ## Outbound notifications
 

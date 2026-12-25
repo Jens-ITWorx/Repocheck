@@ -18,6 +18,7 @@ All paths are relative to `/api/v1`:
 - `GET /findings/export`
 - `GET /findings/{findingId}/events`
 - `GET /findings/{findingId}/evidence`
+- `GET /posture/attention` (Overview attention counts, see below)
 
 Existing scan detail, evidence metadata and risk explanation endpoints remain
 the authoritative detail links. A Finding detail response provides links to
@@ -31,7 +32,9 @@ Human readers use the established Viewer, Developer, Security Analyst, Project
 Owner and Administrator roles. Services need `findings:read` for projects,
 repositories, Findings and project summaries. Scan list access requires
 `scans:read` or `evidence:read`. The existing `scans:ingest` permission to read
-one's own scan does not grant organisation-wide scan browsing.
+one's own scan does not grant organisation-wide scan browsing. Overview
+attention counts combine Findings, scans and policy checks, so services need
+`findings:read`, `policy:read` and `scans:read` or `evidence:read` together.
 
 Authentication and authorization precede query validation and resource lookup.
 A missing or cross-tenant resource, including a resource named by a filter,
@@ -51,6 +54,16 @@ Finding filters are conjunctive:
 - `change`: `new`, `regressed`
 - `transition`: UTC day, event kind and assessment cutoff for a posture trend cell
 - `riskBand`: `low`, `moderate`, `high`, `severe`, `immediate`, `not_evaluated`
+- `q`: case-insensitive text (1-128 characters, no leading or trailing
+  whitespace, no control or format characters) contained in the rule id
+  (the CVE for a vulnerability), the component identity or the title. `%`,
+  `_` and `\` match literally.
+- `fixAvailable`: `true` when the scanner reported at least one fixed version,
+  `false` when it reported none
+- `kev`: `true` for a vulnerability whose CVE rule id has a retained CISA KEV
+  record of the organisation (the rule of the intelligence lookup); `false`
+  for every other Finding. Retained records are never erased by a later feed.
+- `minAgeDays`: `1`-`3650`; first seen at least this many days before the read
 
 Repository lists support `projectId`. Scan history supports `projectId`,
 `repositoryId`, `findingId` and scan `state` (`accepted`, `processing`,
@@ -70,6 +83,18 @@ descending; Findings sort by first-seen time and ID descending; lifecycle
 events sort by their retained sequence and ID descending. These keys give
 deterministic pagination without reordering Findings when they are rescanned.
 
+The Findings list also accepts `sort` (`firstSeenAt`, `lastSeenAt`,
+`severity`) and `order` (`asc`, `desc`; default `firstSeenAt` `desc`). Every
+order ends with the Finding ID; `severity` ranks the scanner severity
+(`unknown` lowest, `critical` highest) and orders equal severities by
+first-seen time. Other values are rejected. Its page adds `previousCursor`,
+which returns the page that ends just before the first item (null on the first
+page), and `total`, the number of Findings matching every filter. `total` is
+null with `riskBand`, which only verification of each candidate can decide.
+Cursors bind the order as well as the filters; the default order keeps the
+original cursor form, so existing cursors and links stay valid. A backward
+cursor is accepted only where `previousCursor` is offered.
+
 The bounded cursor carries a canonical pagination position, resource,
 organisation, filters and limit with a checksum to detect accidental changes.
 It is not an authorization token, a signature or encrypted storage. Every
@@ -86,8 +111,9 @@ strings do not assign projects. Evidence links retain the exact Observation,
 Finding and scan relationship.
 
 Filters on stored values (state, severity, type, project, repository, scan,
-change, transition, work status, assignee, overdue, exception) run in the
-database, so a page reads at most `limit + 1` candidate rows. `riskBand` is
+change, transition, work status, assignee, overdue, exception, text search,
+fix available, KEV, age) and the total run in the database, so a page reads at
+most `limit + 1` candidate rows plus one count. `riskBand` is
 the verified current Risk and cannot be proven in SQL: its candidates are
 streamed in batches and each one is verified, so a corrupt or stale proof among
 them fails the read with 500 instead of being filtered out. Related rows and
@@ -137,6 +163,40 @@ overdue status is `unavailable` with a null count and release-gate status is
 `not_configured`; neither is a passing security decision.
 
 
+### Overview attention counts
+
+`GET /api/v1/posture/attention?windowDays=7|30|90` (default 30) returns one
+`overview-attention-v1` response for the reader's organisation with
+`assessedAt`, the UTC `windowStart` (midnight of the first day, as for
+posture) and `staleAfterDays` (7, the posture threshold). It has four
+sections; each carries `count`, `freshness` (`current`, `stale` or
+`unknown`), `sourceAt` and at most five newest `items` that were counted, so
+every number can be checked against its records. `items` always holds
+exactly `min(count, 5)` rows.
+
+| Section | Counts | Source for freshness |
+|---|---|---|
+| `expiredExceptions` | Active Findings whose latest approved exception has `expires_at <= assessedAt` and no other approved exception that expires later (an effective renewal hides it) | Derived from canonical rows at read time: always `current`, `sourceAt = assessedAt` |
+| `failedGates` | Open pull requests of enabled Gitea bindings whose policy check for the current head and baseline decided `block` (`evaluated` or `evidence_missing`) | Newest pull request update received from Gitea |
+| `failedScans` | Scans with status `failed` created inside the window | Newest scan record of any status |
+| `verifiedFixes` | Remediations closed as `verified` inside the window (one per attempt) | Newest completed repository scan, the only evidence that can verify a fix |
+
+A section whose source has no record at all is `unknown` with `count: null`,
+`sourceAt: null` and no items; it never reports a reassuring zero. A source
+older than `staleAfterDays` is `stale`: the count is still the canonical one,
+but it may no longer describe reality (no webhook, no scan). Otherwise a zero
+is a real, known zero. Exceptions and gates are current state; failed scans
+and verified fixes are window counts.
+
+Archived projects are excluded as in posture and scan history. Every count is
+one SQL aggregate scoped to the organisation; another tenant's rows never
+count. The query accepts only `windowDays`; anything else is
+`400 BROWSE_INVALID_QUERY`. The Overview links each row to its exact record
+(exception, check, scan or remediation) and each section to the nearest list:
+active Findings without an effective exception, pull request checks, failed
+scans and resolved Findings. Those lists are not limited to the window or the
+exact attention rule; the rows in the response are.
+
 ### Findings observed by a scan
 
 `GET /api/v1/findings?scanId=<canonical UUID>` follows retained tenant-scoped
@@ -155,7 +215,9 @@ from this authenticated response; URL parameters cannot override scan lineage.
 
 `GET /api/v1/findings/export` returns one `findings-export-v1` snapshot of the
 Explorer projection for the same conjunctive filters as `GET /findings`.
-`limit` and `cursor` are rejected; the export is not a page. It uses the same
+`limit`, `cursor`, `sort` and `order` are rejected; the export is not a page
+and keeps its fixed order. `q`, `fixAvailable`, `kev` and `minAgeDays` are
+echoed in `filters` only when used. It uses the same
 Finding read authorization, tenant checks and safe projection as the list, so
 redaction is identical: secret values, descriptions and raw scanner payloads
 are never present. Responses carry `Cache-Control: no-store`.
@@ -172,8 +234,8 @@ organisation. The browser proxy admits exactly `findings/export` with GET.
 
 Saved Explorer views are a per-viewer browser convenience, not an API
 resource. Each view stores only a name (at most 60 characters) and the
-canonical filter query (supported filters and page size, never a cursor). Views
-are keyed by organisation and actor, at most 20 per key, and are read
-defensively, so another tenant or user never sees them and corrupt or blocked
+canonical filter query (supported filters, order and page size, never a
+cursor). Views are keyed by organisation and actor, at most 20 per key, and
+are read defensively, so another tenant or user never sees them and corrupt or blocked
 storage yields no views. Because they are not shared or server-side, they add
 no mutation to the GET-only browser surface.

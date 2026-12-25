@@ -197,7 +197,7 @@ function ConnectedNexus() {
             foldedProjects={showAllProjects ? undefined : folded} {...preferences} /> :
           <div className="nexus-stage__placeholder">
             <span className="nexus-stage__core" aria-hidden="true" />
-            <p role="status">{!scene ? (loading ? 'Materialising the security universe…' : 'The security universe is not available yet.')
+            <p role="status">{!scene ? (loading ? 'Loading the security universe…' : 'The security universe is not available yet.')
               : canvasFailed || layout.failed ? 'The spatial view is unavailable. Search, selection and details remain available below.'
               : structured ? 'Structured view is active. Use the entity list to explore relationships.' : 'Preparing entity positions…'}</p>
           </div>}

@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import cast
 
-from sqlalchemy import func, select
+from sqlalchemy import func, insert, select, tuple_
 from sqlalchemy.orm import Session
 from sqlalchemy.sql import Select
 
@@ -22,7 +22,10 @@ from repocheck_api.findings.core import (
     finding_metadata_digest,
     finding_metadata_snapshot,
 )
-from repocheck_api.findings.work import sync_work_with_lifecycle
+from repocheck_api.findings.work import (
+    lifecycle_work_items_prefetched,
+    sync_work_with_lifecycle,
+)
 from repocheck_api.models import (
     Finding,
     FindingEvent,
@@ -63,6 +66,10 @@ _SEVERITY_RANK = {
     "CRITICAL": 4,
 }
 _AUTHORITY_ORDER = FINDING_TYPES
+# Rows handled per prefetch/flush round trip. Every Finding is still decided
+# by the same per-Finding logic; a batch only replaces per-row lookups with
+# one locked or unlocked query for the batch.
+_BATCH_SIZE = 500
 
 
 @dataclass(frozen=True, slots=True)
@@ -467,23 +474,35 @@ def _validate_pairs(
             )
         ):
             raise _invalid()
-        persisted = session.scalar(
-            select(Observation).where(
-                Observation.organisation_id == scan.organisation_id,
-                Observation.scan_id == scan.id,
-                Observation.id == observation.id,
-                Observation.evidence_id == scan.evidence_id,
-                Observation.fingerprint_version == normalized.fingerprint_version,
-                Observation.fingerprint == normalized.fingerprint,
-            )
-        )
-        if (
-            persisted is None
-            or persisted.normalized_payload != expected_payload
-            or persisted.location != normalized.location.as_dict()
-        ):
-            raise _invalid()
         result.append((observation, normalized))
+    for start in range(0, len(result), _BATCH_SIZE):
+        batch = result[start : start + _BATCH_SIZE]
+        persisted_by_id = {
+            row.id: row
+            for row in session.scalars(
+                select(Observation).where(
+                    Observation.organisation_id == scan.organisation_id,
+                    Observation.scan_id == scan.id,
+                    Observation.evidence_id == scan.evidence_id,
+                    Observation.id.in_([observation.id for observation, _ in batch]),
+                )
+            )
+        }
+        for observation, normalized in batch:
+            persisted = persisted_by_id.get(observation.id)
+            if (
+                persisted is None
+                or persisted.fingerprint_version != normalized.fingerprint_version
+                or persisted.fingerprint != normalized.fingerprint
+            ):
+                raise _invalid()
+            # The persisted row is normally this very (identity-mapped) object,
+            # whose payload and location were compared above.
+            if persisted is not observation and (
+                persisted.normalized_payload != normalized.as_dict()
+                or persisted.location != normalized.location.as_dict()
+            ):
+                raise _invalid()
     persisted_ids = session.scalars(
         select(Observation.id).where(
             Observation.organisation_id == scan.organisation_id,
@@ -751,6 +770,35 @@ def _assessment_order_by_id(
     return _order(session, row)
 
 
+class _OrderMemo:
+    """Assessment orders resolved once per correlation.
+
+    ``_order`` reads the immutable run/counter rows behind an assessment. The
+    session only weakly holds those rows, so repeated per-Finding lookups
+    re-queried them; the result for one assessment cannot change within the
+    correlation transaction and is computed (and validated) once.
+    """
+
+    def __init__(self, session: Session, organisation_id: str) -> None:
+        self._session = session
+        self._organisation_id = organisation_id
+        self._orders: dict[str, _AssessmentOrder | None] = {}
+
+    def of(self, assessment: FindingScanAssessment) -> _AssessmentOrder | None:
+        if assessment.id not in self._orders:
+            self._orders[assessment.id] = _order(self._session, assessment)
+        return self._orders[assessment.id]
+
+    def by_id(self, assessment_id: str | None) -> _AssessmentOrder | None:
+        if assessment_id is None:
+            return None
+        if assessment_id not in self._orders:
+            self._orders[assessment_id] = _assessment_order_by_id(
+                self._session, self._organisation_id, assessment_id
+            )
+        return self._orders[assessment_id]
+
+
 def _observation_groups(
     pairs: list[tuple[Observation, NormalizedObservation]],
     scan: Scan,
@@ -808,84 +856,204 @@ def _observation_groups(
     return selected
 
 
-def _finding_for_identity(
+def _findings_for_identities(
     session: Session,
     scan: Scan,
-    identity: FindingIdentityV1,
-    metadata: dict[str, object],
-    metadata_digest: str,
+    entries: Sequence[tuple[FindingIdentityV1, _Candidate]],
     observed_at: datetime,
-) -> tuple[Finding, bool]:
-    finding = session.scalar(
-        select(Finding)
-        .where(
-            Finding.organisation_id == scan.organisation_id,
-            Finding.finding_type == identity.finding_type,
-            Finding.fingerprint_version == identity.fingerprint_version,
-            Finding.fingerprint == identity.fingerprint,
+) -> list[tuple[Finding, bool]]:
+    """Lock existing canonical Findings of a batch, creating the missing ones.
+
+    One locked query replaces a locked lookup per identity; new Findings are
+    inserted together. Identity checks are unchanged.
+    """
+    keys = [
+        (identity.finding_type, identity.fingerprint_version, identity.fingerprint)
+        for identity, _ in entries
+    ]
+    existing: dict[tuple[str, str, str], Finding] = {}
+    if keys:
+        for row in session.scalars(
+            select(Finding)
+            .where(
+                Finding.organisation_id == scan.organisation_id,
+                tuple_(
+                    Finding.finding_type,
+                    Finding.fingerprint_version,
+                    Finding.fingerprint,
+                ).in_(keys),
+            )
+            .order_by(
+                Finding.finding_type, Finding.fingerprint_version, Finding.fingerprint
+            )
+            .with_for_update()
+        ):
+            key = (row.finding_type, row.fingerprint_version, row.fingerprint)
+            existing[key] = row
+    result: list[tuple[Finding, bool]] = []
+    created = False
+    for key, (identity, candidate) in zip(keys, entries, strict=True):
+        finding = existing.get(key)
+        if finding is not None:
+            if finding.identity_snapshot != identity.as_dict():
+                raise _invalid()
+            result.append((finding, False))
+            continue
+        finding = Finding(
+            id=new_id(),
+            organisation_id=scan.organisation_id,
+            finding_type=identity.finding_type,
+            fingerprint_version=identity.fingerprint_version,
+            fingerprint=identity.fingerprint,
+            identity_snapshot=identity.as_dict(),
+            lineage_kind=identity.lineage_kind,
+            repository_id=identity.repository_id,
+            subject_type=identity.subject_type,
+            subject_identity=identity.subject_identity,
+            state="historical",
+            operational_state="historical",
+            metadata_snapshot=candidate.metadata,
+            metadata_digest=candidate.metadata_digest,
+            first_seen_at=observed_at,
+            last_seen_at=observed_at,
+            resolved_at=None,
+            last_event_sequence=0,
         )
-        .with_for_update()
-    )
-    if finding is not None:
-        if finding.identity_snapshot != identity.as_dict():
-            raise _invalid()
-        return finding, False
-    finding = Finding(
-        id=new_id(),
-        organisation_id=scan.organisation_id,
-        finding_type=identity.finding_type,
-        fingerprint_version=identity.fingerprint_version,
-        fingerprint=identity.fingerprint,
-        identity_snapshot=identity.as_dict(),
-        lineage_kind=identity.lineage_kind,
-        repository_id=identity.repository_id,
-        subject_type=identity.subject_type,
-        subject_identity=identity.subject_identity,
-        state="historical",
-        operational_state="historical",
-        metadata_snapshot=metadata,
-        metadata_digest=metadata_digest,
-        first_seen_at=observed_at,
-        last_seen_at=observed_at,
-        resolved_at=None,
-        last_event_sequence=0,
-    )
-    session.add(finding)
-    session.flush()
-    return finding, True
+        session.add(finding)
+        result.append((finding, True))
+        created = True
+    if created:
+        session.flush()
+    return result
 
 
-def _existing_current_presence(session: Session, finding: Finding) -> bool:
-    return (
-        session.scalar(
-            select(FindingPresence.id)
+def _findings_with_current_presence(
+    session: Session, organisation_id: str, finding_ids: Sequence[str]
+) -> set[str]:
+    if not finding_ids:
+        return set()
+    return set(
+        session.scalars(
+            select(FindingPresence.finding_id)
+            .where(
+                FindingPresence.organisation_id == organisation_id,
+                FindingPresence.finding_id.in_(finding_ids),
+                FindingPresence.state.in_(("active", "resolved")),
+            )
+            .distinct()
+        )
+    )
+
+
+def _locked_scope_presences(
+    session: Session, organisation_id: str, scope_id: str, finding_ids: Sequence[str]
+) -> dict[str, FindingPresence]:
+    if not finding_ids:
+        return {}
+    return {
+        row.finding_id: row
+        for row in session.scalars(
+            select(FindingPresence)
+            .where(
+                FindingPresence.organisation_id == organisation_id,
+                FindingPresence.finding_id.in_(finding_ids),
+                FindingPresence.scope_id == scope_id,
+            )
+            .order_by(FindingPresence.finding_id)
+            .with_for_update()
+        )
+    }
+
+
+class _AggregateReads:
+    """Every row ``_aggregate_finding`` reads for a batch of Findings.
+
+    The presences (with their scopes) of each Finding and the tracking flag of
+    each referenced branch are loaded once per batch. Presences this batch
+    adds are registered here, so an aggregate sees exactly the rows a flushed
+    per-Finding query would return. Canonical writers hold the organisation
+    lock, so no other transaction changes these rows meanwhile.
+    """
+
+    def __init__(
+        self,
+        session: Session,
+        organisation_id: str,
+        findings: Sequence[Finding],
+        *,
+        extra_scopes: Sequence[FindingScope] = (),
+    ) -> None:
+        self._rows: dict[str, list[tuple[FindingPresence, FindingScope]]] = {
+            finding.id: [] for finding in findings
+        }
+        if findings:
+            for presence, scope in session.execute(
+                select(FindingPresence, FindingScope)
+                .join(
+                    FindingScope,
+                    (FindingScope.organisation_id == FindingPresence.organisation_id)
+                    & (FindingScope.id == FindingPresence.scope_id),
+                )
+                .where(
+                    FindingPresence.organisation_id == organisation_id,
+                    FindingPresence.finding_id.in_(list(self._rows)),
+                )
+            ).tuples():
+                self._rows[presence.finding_id].append((presence, scope))
+        branch_ids = {
+            scope.branch_id
+            for rows in self._rows.values()
+            for _, scope in rows
+            if scope.branch_id is not None
+        } | {scope.branch_id for scope in extra_scopes if scope.branch_id is not None}
+        self._tracked: dict[tuple[str, str], bool] = {}
+        if branch_ids:
+            for repository_id, branch_id, is_tracked in session.execute(
+                select(
+                    RepositoryBranch.repository_id,
+                    RepositoryBranch.id,
+                    RepositoryBranch.is_tracked,
+                ).where(
+                    RepositoryBranch.organisation_id == organisation_id,
+                    RepositoryBranch.id.in_(sorted(branch_ids)),
+                )
+            ).tuples():
+                self._tracked[(repository_id, branch_id)] = is_tracked
+
+    def add(self, presence: FindingPresence, scope: FindingScope) -> None:
+        self._rows[presence.finding_id].append((presence, scope))
+
+    def rows(self, finding: Finding) -> list[tuple[FindingPresence, FindingScope]]:
+        return self._rows[finding.id]
+
+    def is_tracked(self, finding: Finding, branch_id: str) -> bool | None:
+        if finding.repository_id is None:
+            return None
+        return self._tracked.get((finding.repository_id, branch_id))
+
+
+def _aggregate_finding(
+    session: Session, finding: Finding, reads: _AggregateReads | None = None
+) -> None:
+    rows: Sequence[tuple[FindingPresence, FindingScope]]
+    if reads is not None:
+        rows = reads.rows(finding)
+    else:
+        # Test/worker sessionmakers intentionally disable autoflush. Ensure a
+        # just-created presence participates in the aggregate query.
+        session.flush()
+        rows = session.execute(
+            select(FindingPresence, FindingScope)
+            .join(
+                FindingScope,
+                (FindingScope.organisation_id == FindingPresence.organisation_id)
+                & (FindingScope.id == FindingPresence.scope_id),
+            )
             .where(
                 FindingPresence.organisation_id == finding.organisation_id,
                 FindingPresence.finding_id == finding.id,
-                FindingPresence.state.in_(("active", "resolved")),
             )
-            .limit(1)
-        )
-        is not None
-    )
-
-
-def _aggregate_finding(session: Session, finding: Finding) -> None:
-    # Test/worker sessionmakers intentionally disable autoflush. Ensure a
-    # just-created presence participates in the aggregate query.
-    session.flush()
-    rows = session.execute(
-        select(FindingPresence, FindingScope)
-        .join(
-            FindingScope,
-            (FindingScope.organisation_id == FindingPresence.organisation_id)
-            & (FindingScope.id == FindingPresence.scope_id),
-        )
-        .where(
-            FindingPresence.organisation_id == finding.organisation_id,
-            FindingPresence.finding_id == finding.id,
-        )
-    ).all()
+        ).all()
     presences = [row[0] for row in rows]
     if not presences:
         raise _invalid()
@@ -904,7 +1072,7 @@ def _aggregate_finding(session: Session, finding: Finding) -> None:
         finding.resolved_at = None
 
     finding.operational_state = _repository_operational_state(
-        session, finding, rows=rows
+        session, finding, rows=rows, reads=reads
     )
     sync_work_with_lifecycle(session, finding)
 
@@ -933,6 +1101,7 @@ def _repository_operational_state(
     finding: Finding,
     *,
     rows: Sequence[tuple[FindingPresence, FindingScope]] | None = None,
+    reads: _AggregateReads | None = None,
 ) -> str:
     if finding.lineage_kind == "immutable":
         return finding.state
@@ -953,13 +1122,16 @@ def _repository_operational_state(
     for presence, scope in rows:
         if scope.branch_id is None:
             continue
-        is_tracked = session.scalar(
-            select(RepositoryBranch.is_tracked).where(
-                RepositoryBranch.organisation_id == finding.organisation_id,
-                RepositoryBranch.repository_id == finding.repository_id,
-                RepositoryBranch.id == scope.branch_id,
+        if reads is not None:
+            is_tracked = reads.is_tracked(finding, scope.branch_id)
+        else:
+            is_tracked = session.scalar(
+                select(RepositoryBranch.is_tracked).where(
+                    RepositoryBranch.organisation_id == finding.organisation_id,
+                    RepositoryBranch.repository_id == finding.repository_id,
+                    RepositoryBranch.id == scope.branch_id,
+                )
             )
-        )
         if is_tracked is True:
             tracked_states.append(presence.state)
     if not tracked_states:
@@ -1033,6 +1205,7 @@ def _append_event(
     previous_finding_state: str,
     previous_metadata_digest: str | None,
     new_presence: bool,
+    sink: list[FindingEvent] | None = None,
 ) -> FindingEvent:
     sequence = finding.last_event_sequence + 1
     event = FindingEvent(
@@ -1058,7 +1231,11 @@ def _append_event(
         ),
     )
     finding.last_event_sequence = sequence
-    session.add(event)
+    if sink is None:
+        session.add(event)
+    else:
+        # Added after the batch's presences are flushed (events reference them).
+        sink.append(event)
     return event
 
 
@@ -1110,25 +1287,46 @@ def _ensure_observation_links(
     assessment: FindingScanAssessment,
     identity_by_observation: dict[str, str],
 ) -> None:
-    for observation_id, finding_id in identity_by_observation.items():
+    items = list(identity_by_observation.items())
+    for start in range(0, len(items), _BATCH_SIZE):
+        batch = items[start : start + _BATCH_SIZE]
         existing = session.scalar(
-            select(FindingObservation.id).where(
+            select(FindingObservation.id)
+            .where(
                 FindingObservation.organisation_id == scan.organisation_id,
-                FindingObservation.observation_id == observation_id,
+                FindingObservation.observation_id.in_(
+                    [observation_id for observation_id, _ in batch]
+                ),
             )
+            .limit(1)
         )
         if existing is not None:
             raise _invalid()
-        session.add(
-            FindingObservation(
-                id=new_id(),
-                organisation_id=scan.organisation_id,
-                finding_id=finding_id,
-                observation_id=observation_id,
-                scan_id=scan.id,
-                assessment_id=assessment.id,
-            )
+        # Plain bulk INSERT: link rows are write-only here and need no
+        # identity-map entries.
+        session.execute(
+            insert(FindingObservation),
+            [
+                {
+                    "id": new_id(),
+                    "organisation_id": scan.organisation_id,
+                    "finding_id": finding_id,
+                    "observation_id": observation_id,
+                    "scan_id": scan.id,
+                    "assessment_id": assessment.id,
+                }
+                for observation_id, finding_id in batch
+            ],
         )
+
+
+def _flush_batch(session: Session, events: list[FindingEvent]) -> None:
+    """Persist a batch: Finding/presence/work changes first, then its events."""
+    session.flush()
+    if events:
+        session.add_all(events)
+        session.flush()
+        events.clear()
 
 
 def _process_positive(
@@ -1141,46 +1339,32 @@ def _process_positive(
     identity: FindingIdentityV1,
     candidate: _Candidate,
     cursor_assessment: FindingScanAssessment | None,
+    finding: Finding,
+    finding_created: bool,
+    had_current_presence: bool,
+    presence: FindingPresence | None,
+    reads: _AggregateReads,
+    events: list[FindingEvent],
+    orders: _OrderMemo,
 ) -> tuple[Finding, str, bool]:
-    finding, finding_created = _finding_for_identity(
-        session,
-        scan,
-        identity,
-        candidate.metadata,
-        candidate.metadata_digest,
-        facts.observed_at,
-    )
-    had_current_presence = _existing_current_presence(session, finding)
+    """Apply one positive identity using its batch-prefetched rows.
+
+    ``finding`` is locked (or new), ``had_current_presence`` reflects the rows
+    before this scan, and ``presence`` is this scope's locked presence.
+    """
     previous_finding_metadata_digest = finding.metadata_digest
-    presence = session.scalar(
-        select(FindingPresence)
-        .where(
-            FindingPresence.organisation_id == scan.organisation_id,
-            FindingPresence.finding_id == finding.id,
-            FindingPresence.scope_id == scope.id,
-        )
-        .with_for_update()
-    )
     previous_finding_state = finding.state
-    incoming_order = _order(session, assessment)
+    incoming_order = orders.of(assessment)
     cursor_order = (
-        _order(session, cursor_assessment) if cursor_assessment is not None else None
+        orders.of(cursor_assessment) if cursor_assessment is not None else None
     )
     current_positive_order = (
-        _assessment_order_by_id(
-            session,
-            scan.organisation_id,
-            presence.last_positive_assessment_id,
-        )
+        orders.by_id(presence.last_positive_assessment_id)
         if presence is not None
         else None
     )
     current_applied_order = (
-        _assessment_order_by_id(
-            session,
-            scan.organisation_id,
-            presence.last_applied_assessment_id,
-        )
+        orders.by_id(presence.last_applied_assessment_id)
         if presence is not None
         else None
     )
@@ -1226,7 +1410,8 @@ def _process_positive(
                 resolved_at=None,
             )
             session.add(presence)
-            _aggregate_finding(session, finding)
+            reads.add(presence, scope)
+            _aggregate_finding(session, finding, reads)
             _append_event(
                 session,
                 scan=scan,
@@ -1240,6 +1425,7 @@ def _process_positive(
                 previous_finding_state=previous_finding_state,
                 previous_metadata_digest=None,
                 new_presence=True,
+                sink=events,
             )
             return finding, "historical", True
         if is_resolved_from_cursor:
@@ -1262,7 +1448,8 @@ def _process_positive(
                 resolved_at=applied.observed_at,
             )
             session.add(presence)
-            _aggregate_finding(session, finding)
+            reads.add(presence, scope)
+            _aggregate_finding(session, finding, reads)
             _append_event(
                 session,
                 scan=scan,
@@ -1276,6 +1463,7 @@ def _process_positive(
                 previous_finding_state=previous_finding_state,
                 previous_metadata_digest=None,
                 new_presence=True,
+                sink=events,
             )
             return finding, "historical", True
 
@@ -1295,8 +1483,9 @@ def _process_positive(
             resolved_at=None,
         )
         session.add(presence)
+        reads.add(presence, scope)
         finding.last_seen_at = max(_utc(finding.last_seen_at), facts.observed_at)
-        _aggregate_finding(session, finding)
+        _aggregate_finding(session, finding, reads)
         event_kind = (
             "new"
             if finding_created or not had_current_presence
@@ -1319,6 +1508,7 @@ def _process_positive(
             previous_finding_state=previous_finding_state,
             previous_metadata_digest=None,
             new_presence=True,
+            sink=events,
         )
         return finding, event_kind, True
 
@@ -1338,6 +1528,7 @@ def _process_positive(
             previous_finding_state=previous_finding_state,
             previous_metadata_digest=previous_metadata_digest,
             new_presence=False,
+            sink=events,
         )
         return finding, "historical", False
 
@@ -1357,7 +1548,7 @@ def _process_positive(
     presence.last_seen_at = max(_utc(presence.last_seen_at), facts.observed_at)
     presence.resolved_at = None
     finding.last_seen_at = max(_utc(finding.last_seen_at), facts.observed_at)
-    _aggregate_finding(session, finding)
+    _aggregate_finding(session, finding, reads)
     _append_event(
         session,
         scan=scan,
@@ -1371,6 +1562,7 @@ def _process_positive(
         previous_finding_state=previous_finding_state,
         previous_metadata_digest=previous_metadata_digest,
         new_presence=False,
+        sink=events,
     )
     return finding, event_kind, False
 
@@ -1386,12 +1578,14 @@ def _resolve_presence(
     presence: FindingPresence,
     resolved_at: datetime,
     resolution_proof: dict[str, object] | None = None,
+    reads: _AggregateReads | None = None,
+    events: list[FindingEvent] | None = None,
 ) -> None:
     previous_finding_state = finding.state
     presence.state = "resolved"
     presence.last_applied_assessment_id = assessment.id
     presence.resolved_at = resolved_at
-    _aggregate_finding(session, finding)
+    _aggregate_finding(session, finding, reads)
     event = _append_event(
         session,
         scan=scan,
@@ -1405,6 +1599,7 @@ def _resolve_presence(
         previous_finding_state=previous_finding_state,
         previous_metadata_digest=presence.metadata_digest,
         new_presence=False,
+        sink=events,
     )
     if resolution_proof is not None:
         event.payload = {**event.payload, "resolutionProof": resolution_proof}
@@ -1419,10 +1614,11 @@ def _advance_cursors_and_resolve(
     facts: _ScanFacts,
     observed_finding_ids: set[str],
     event_findings: set[str],
+    orders: _OrderMemo,
 ) -> None:
     if facts.provenance_kind != "v2" or not facts.authority_scope_eligible:
         return
-    order = _order(session, assessment)
+    order = orders.of(assessment)
     if order is None:
         raise _invalid()
     for finding_type in _AUTHORITY_ORDER:
@@ -1448,50 +1644,135 @@ def _advance_cursors_and_resolve(
         else:
             cursor.assessment_id = assessment.id
 
-        presence_rows = session.execute(
-            select(FindingPresence, Finding)
-            .join(
-                Finding,
-                (Finding.organisation_id == FindingPresence.organisation_id)
-                & (Finding.id == FindingPresence.finding_id),
-            )
-            .where(
+        # The rows this used to lock with one presence-to-Finding join are
+        # locked in two steps that cannot degrade into a nested-loop scan when
+        # the scope's presences were all written in this transaction: active
+        # presences of the scope (one index read), then, per batch, the
+        # unobserved Findings of this type and their presences, re-checked
+        # under lock. Observed Findings and their presences in this scope were
+        # already locked (or inserted) by this transaction.
+        active = session.execute(
+            select(FindingPresence.id, FindingPresence.finding_id).where(
                 FindingPresence.organisation_id == scan.organisation_id,
                 FindingPresence.scope_id == scope.id,
-                Finding.finding_type == finding_type,
                 FindingPresence.state == "active",
             )
-            .with_for_update()
         ).all()
-        for presence, finding in presence_rows:
-            if finding.id in observed_finding_ids:
+        unobserved = sorted(
+            (finding_id, presence_id)
+            for presence_id, finding_id in active
+            if finding_id not in observed_finding_ids
+        )
+        presence_rows: list[tuple[str, str, str | None, str | None]] = []
+        for start in range(0, len(unobserved), _BATCH_SIZE):
+            batch = unobserved[start : start + _BATCH_SIZE]
+            typed = set(
+                session.scalars(
+                    select(Finding.id)
+                    .where(
+                        Finding.organisation_id == scan.organisation_id,
+                        Finding.id.in_([finding_id for finding_id, _ in batch]),
+                        Finding.finding_type == finding_type,
+                    )
+                    .order_by(Finding.id)
+                    .with_for_update()
+                )
+            )
+            presence_ids = [
+                presence_id for finding_id, presence_id in batch if finding_id in typed
+            ]
+            if not presence_ids:
                 continue
-            positive_order = _assessment_order_by_id(
-                session,
-                scan.organisation_id,
-                presence.last_positive_assessment_id,
+            presence_rows.extend(
+                session.execute(
+                    select(
+                        FindingPresence.id,
+                        FindingPresence.finding_id,
+                        FindingPresence.last_positive_assessment_id,
+                        FindingPresence.last_applied_assessment_id,
+                    )
+                    .where(
+                        FindingPresence.organisation_id == scan.organisation_id,
+                        FindingPresence.id.in_(presence_ids),
+                        FindingPresence.scope_id == scope.id,
+                        FindingPresence.state == "active",
+                    )
+                    .order_by(FindingPresence.id)
+                    .with_for_update()
+                ).tuples()
             )
-            applied_order = _assessment_order_by_id(
-                session,
-                scan.organisation_id,
-                presence.last_applied_assessment_id,
-            )
+        to_resolve: list[tuple[str, str]] = []
+        for presence_id, finding_id, positive_id, applied_id in presence_rows:
+            if finding_id in observed_finding_ids:
+                continue
+            positive_order = orders.by_id(positive_id)
+            applied_order = orders.by_id(applied_id)
             if any(
                 _order_is_at_least(prior, order)
                 for prior in (positive_order, applied_order)
             ):
                 continue
+            to_resolve.append((presence_id, finding_id))
+        for start in range(0, len(to_resolve), _BATCH_SIZE):
+            _resolve_batch(
+                session,
+                scan=scan,
+                assessment=assessment,
+                scope=scope,
+                facts=facts,
+                batch=to_resolve[start : start + _BATCH_SIZE],
+                event_findings=event_findings,
+            )
+
+
+def _resolve_batch(
+    session: Session,
+    *,
+    scan: Scan,
+    assessment: FindingScanAssessment,
+    scope: FindingScope,
+    facts: _ScanFacts,
+    batch: Sequence[tuple[str, str]],
+    event_findings: set[str],
+) -> None:
+    finding_ids = [finding_id for _, finding_id in batch]
+    findings = {
+        row.id: row
+        for row in session.scalars(
+            select(Finding).where(
+                Finding.organisation_id == scan.organisation_id,
+                Finding.id.in_(finding_ids),
+            )
+        )
+    }
+    presences = {
+        row.id: row
+        for row in session.scalars(
+            select(FindingPresence).where(
+                FindingPresence.organisation_id == scan.organisation_id,
+                FindingPresence.id.in_([presence_id for presence_id, _ in batch]),
+            )
+        )
+    }
+    ordered = [findings[finding_id] for finding_id in finding_ids]
+    reads = _AggregateReads(session, scan.organisation_id, ordered)
+    events: list[FindingEvent] = []
+    with lifecycle_work_items_prefetched(session, scan.organisation_id, finding_ids):
+        for presence_id, finding_id in batch:
             _resolve_presence(
                 session,
                 scan=scan,
                 assessment=assessment,
                 scope=scope,
                 facts=facts,
-                finding=finding,
-                presence=presence,
+                finding=findings[finding_id],
+                presence=presences[presence_id],
                 resolved_at=facts.observed_at,
+                reads=reads,
+                events=events,
             )
-            event_findings.add(finding.id)
+            event_findings.add(finding_id)
+        _flush_batch(session, events)
 
 
 def correlate_scan_result(
@@ -1562,22 +1843,58 @@ def correlate_scan_result(
             raise _invalid()
 
         finding_by_identity: dict[tuple[str, str, str], str] = {}
-        for key in sorted(candidates):
-            identity, candidate = candidates[key]
-            finding, event_kind, _ = _process_positive(
-                session,
-                scan=scan,
-                assessment=assessment,
-                scope=scope,
-                facts=facts,
-                identity=identity,
-                candidate=candidate,
-                cursor_assessment=cursor_before[identity.finding_type],
+        ordered_keys = sorted(candidates)
+        orders = _OrderMemo(session, scan.organisation_id)
+        for start in range(0, len(ordered_keys), _BATCH_SIZE):
+            batch_keys = ordered_keys[start : start + _BATCH_SIZE]
+            entries = [candidates[key] for key in batch_keys]
+            located = _findings_for_identities(
+                session, scan, entries, facts.observed_at
             )
-            linked_finding_ids.add(finding.id)
-            finding_by_identity[key] = finding.id
-            if event_kind:
-                event_finding_ids.add(finding.id)
+            batch_ids = [finding.id for finding, _ in located]
+            with_current = _findings_with_current_presence(
+                session,
+                scan.organisation_id,
+                [finding.id for finding, created in located if not created],
+            )
+            scope_presences = _locked_scope_presences(
+                session, scan.organisation_id, scope.id, batch_ids
+            )
+            reads = _AggregateReads(
+                session,
+                scan.organisation_id,
+                [finding for finding, _ in located],
+                extra_scopes=(scope,),
+            )
+            events: list[FindingEvent] = []
+            with lifecycle_work_items_prefetched(
+                session, scan.organisation_id, batch_ids
+            ):
+                for key, (identity, candidate), (located_finding, created) in zip(
+                    batch_keys, entries, located, strict=True
+                ):
+                    finding, event_kind, _ = _process_positive(
+                        session,
+                        scan=scan,
+                        assessment=assessment,
+                        scope=scope,
+                        facts=facts,
+                        identity=identity,
+                        candidate=candidate,
+                        cursor_assessment=cursor_before[identity.finding_type],
+                        finding=located_finding,
+                        finding_created=created,
+                        had_current_presence=located_finding.id in with_current,
+                        presence=scope_presences.get(located_finding.id),
+                        reads=reads,
+                        events=events,
+                        orders=orders,
+                    )
+                    linked_finding_ids.add(finding.id)
+                    finding_by_identity[key] = finding.id
+                    if event_kind:
+                        event_finding_ids.add(finding.id)
+                _flush_batch(session, events)
 
         # Link every immutable Observation by canonical Finding identity, even
         # if scanner-specific fingerprints differ within a merged identity.
@@ -1616,6 +1933,7 @@ def correlate_scan_result(
             facts=facts,
             observed_finding_ids=linked_finding_ids,
             event_findings=event_finding_ids,
+            orders=orders,
         )
         session.flush()
         # The summary counts the events this assessment appended; there is one

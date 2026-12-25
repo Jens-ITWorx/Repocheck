@@ -1,13 +1,14 @@
 from __future__ import annotations
 
 import json
+import unicodedata
 from bisect import insort
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Any, cast
 from uuid import UUID
 
-from sqlalchemy import Row, and_, case, func, or_, select
+from sqlalchemy import Row, and_, case, func, not_, or_, select
 from sqlalchemy.orm import Session, aliased
 
 from repocheck_api.models import (
@@ -25,6 +26,7 @@ from repocheck_api.models import (
     Project,
     Repository,
     Scan,
+    ThreatIntelRecord,
 )
 from repocheck_api.risk.core import RiskIntegrityError
 from repocheck_api.risk.service import CurrentRiskSummary, current_risk_summaries
@@ -33,8 +35,10 @@ from repocheck_api.scan_provenance.verification import verify_scan_provenance
 
 from .common import (
     BrowseError,
+    CursorPosition,
     PageRequest,
     decode_cursor,
+    decode_cursor_position,
     encode_cursor,
     safe_uri,
     timestamp_order_key,
@@ -57,6 +61,15 @@ _WORK_STATUSES = frozenset(
     {"untriaged", "triaged", "fix_planned", "remediating", "verifying", "closed"}
 )
 _EXCEPTION_FILTERS = frozenset({"effective", "none"})
+SEARCH_MAX_LENGTH = 128
+MIN_AGE_DAYS_MAX = 3650
+# Allow-listed Explorer orders; every order ends with ``findingId`` so pages
+# are deterministic. ``firstSeenAt desc`` is the default and the export order.
+SORT_KEYS = ("firstSeenAt", "lastSeenAt", "severity")
+SORT_ORDERS = ("asc", "desc")
+_DEFAULT_SORT = ("firstSeenAt", True)
+_SEVERITY_RANK = {"unknown": 0, "low": 1, "medium": 2, "high": 3, "critical": 4}
+_KEV_PROVIDER = "cisa-kev"
 _FIXED_VERSIONS_LIMIT = 16
 _REFERENCES_LIMIT = 20
 EXPORT_ROW_LIMIT = 1000
@@ -90,8 +103,20 @@ def list_findings(
     assignee: str | None = None,
     overdue: bool = False,
     exception: str | None = None,
+    q: str | None = None,
+    fix_available: bool | None = None,
+    kev: bool | None = None,
+    min_age_days: int | None = None,
+    sort: str | None = None,
+    order: str | None = None,
 ) -> dict[str, object]:
-    """Return a tenant-scoped, safely projected page of retained Findings."""
+    """Return a tenant-scoped, safely projected page of retained Findings.
+
+    ``nextCursor`` continues after the last item and ``previousCursor`` returns
+    the page before the first one. ``total`` counts every Finding matching the
+    filters; it is null with a ``riskBand`` filter, which only verification of
+    each candidate's current Risk can decide.
+    """
 
     canonical_org, filters = _checked_filters(
         session,
@@ -109,16 +134,36 @@ def list_findings(
         assignee=assignee,
         overdue=overdue,
         exception=exception,
+        q=q,
+        fix_available=fix_available,
+        kev=kev,
+        min_age_days=min_age_days,
     )
-    cursor_position = decode_cursor(
+    sort_key, descending = _checked_sort(sort, order)
+    # The default order keeps the original cursor binding, so existing cursors
+    # and saved links stay valid; any other order is bound into the cursor.
+    cursor_filters = dict(filters)
+    if (sort_key, descending) != _DEFAULT_SORT:
+        cursor_filters["sort"] = f"{sort_key} {'desc' if descending else 'asc'}"
+    resource = "findings.severity" if sort_key == "severity" else "findings"
+    position = decode_cursor_position(
         page,
         organisation_id=canonical_org,
-        resource="findings",
-        filters=filters,
+        resource=resource,
+        filters=cursor_filters,
     )
+    backward = position is not None and position.backward
+    triage = _TriageView.now()
     selected: list[dict[str, object]] = []
     for item in _matching_items(
-        session, canonical_org, filters, cursor_position, limit=page.limit + 1
+        session,
+        canonical_org,
+        filters,
+        position,
+        limit=page.limit + 1,
+        sort_key=sort_key,
+        descending=descending,
+        triage=triage,
     ):
         selected.append(item)
         if len(selected) > page.limit:
@@ -126,18 +171,39 @@ def list_findings(
 
     has_more = len(selected) > page.limit
     page_items = selected[: page.limit]
-    next_cursor: str | None = None
-    if has_more and page_items:
-        last = page_items[-1]
-        next_cursor = encode_cursor(
+    if backward:
+        # A backward page is read in reverse order and shown in the list order.
+        page_items.reverse()
+
+    def cursor_at(item: Mapping[str, object], *, before: bool) -> str:
+        return encode_cursor(
             page,
             organisation_id=canonical_org,
-            resource="findings",
-            filters=filters,
-            sort_value=cast(str, last["firstSeenAt"]),
-            item_id=cast(str, last["findingId"]),
+            resource=resource,
+            filters=cursor_filters,
+            sort_value=_sort_value(item, sort_key),
+            item_id=cast(str, item["findingId"]),
+            backward=before,
         )
-    return {"items": page_items, "nextCursor": next_cursor}
+
+    next_cursor: str | None = None
+    previous_cursor: str | None = None
+    if page_items:
+        # A backward page always has its cursor's item after it; a forward
+        # page that followed a cursor always has that item before it.
+        if has_more or backward:
+            next_cursor = cursor_at(page_items[-1], before=False)
+        if (has_more and backward) or (position is not None and not backward):
+            previous_cursor = cursor_at(page_items[0], before=True)
+    total: int | None = None
+    if filters["riskBand"] is None:
+        total = _matching_count(session, canonical_org, filters, triage)
+    return {
+        "items": page_items,
+        "nextCursor": next_cursor,
+        "previousCursor": previous_cursor,
+        "total": total,
+    }
 
 
 def export_findings(
@@ -157,6 +223,10 @@ def export_findings(
     assignee: str | None = None,
     overdue: bool = False,
     exception: str | None = None,
+    q: str | None = None,
+    fix_available: bool | None = None,
+    kev: bool | None = None,
+    min_age_days: int | None = None,
     now: datetime | None = None,
 ) -> dict[str, object]:
     """Return one bounded, filter-explained snapshot of the safe Finding projection.
@@ -182,6 +252,10 @@ def export_findings(
         assignee=assignee,
         overdue=overdue,
         exception=exception,
+        q=q,
+        fix_available=fix_available,
+        kev=kev,
+        min_age_days=min_age_days,
     )
     exported_at = datetime.now(UTC) if now is None else now
     items: list[dict[str, object]] = []
@@ -251,8 +325,26 @@ def _checked_filters(
     assignee: str | None = None,
     overdue: bool = False,
     exception: str | None = None,
+    q: str | None = None,
+    fix_available: bool | None = None,
+    kev: bool | None = None,
+    min_age_days: int | None = None,
 ) -> tuple[str, dict[str, object]]:
     canonical_org = _query_uuid(organisation_id)
+    if q is not None and (
+        type(q) is not str
+        or not 1 <= len(q) <= SEARCH_MAX_LENGTH
+        or q != q.strip()
+        or any(unicodedata.category(char) in {"Cc", "Cf", "Cs"} for char in q)
+    ):
+        raise _invalid_query()
+    for flag in (fix_available, kev):
+        if flag is not None and type(flag) is not bool:
+            raise _invalid_query()
+    if min_age_days is not None and (
+        type(min_age_days) is not int or not 1 <= min_age_days <= MIN_AGE_DAYS_MAX
+    ):
+        raise _invalid_query()
     checked_state = _enum_filter(state, _STATES)
     checked_severity = _enum_filter(severity, _SEVERITIES)
     checked_type = _enum_filter(finding_type, _TYPES)
@@ -305,18 +397,95 @@ def _checked_filters(
         "assignee": checked_assignee,
         "overdue": overdue,
         "exception": checked_exception,
+        # Added filters bind cursors and exports only when they are used, so
+        # existing cursors and export envelopes keep their exact form.
+        **({"q": q} if q is not None else {}),
+        **({"fixAvailable": fix_available} if fix_available is not None else {}),
+        **({"kev": kev} if kev is not None else {}),
+        **({"minAgeDays": min_age_days} if min_age_days is not None else {}),
     }
+
+
+def _checked_sort(sort: str | None, order: str | None) -> tuple[str, bool]:
+    if sort is not None and (type(sort) is not str or sort not in SORT_KEYS):
+        raise _invalid_query()
+    if order is not None and (type(order) is not str or order not in SORT_ORDERS):
+        raise _invalid_query()
+    return sort or _DEFAULT_SORT[0], order != "asc"
+
+
+def _sort_value(item: Mapping[str, object], sort_key: str) -> str:
+    if sort_key == "severity":
+        rank = _SEVERITY_RANK[cast(str, item["scannerSeverity"])]
+        return f"{rank}|{item['firstSeenAt']}"
+    return cast(str, item[sort_key])
+
+
+def _sort_columns(session: Session, sort_key: str) -> list[Any]:
+    """The ordered SQL keys of one sort, without the ``findingId`` tiebreak."""
+
+    first_seen = timestamp_order_key(session, Finding.first_seen_at)
+    if sort_key == "lastSeenAt":
+        return [timestamp_order_key(session, Finding.last_seen_at)]
+    if sort_key == "severity":
+        return [_severity_rank_expression(), first_seen]
+    return [first_seen]
+
+
+def _position_values(sort_key: str, position: CursorPosition) -> list[object]:
+    if sort_key == "severity":
+        rank, _, seen = position.sort_value.partition("|")
+        return [int(rank), _cursor_datetime(seen)]
+    return [_cursor_datetime(position.sort_value)]
+
+
+def _severity_rank_expression() -> Any:
+    severity = Finding.metadata_snapshot["scannerSeverity"].as_string()
+    return case(
+        *[(severity == name.upper(), rank) for name, rank in _SEVERITY_RANK.items()],
+        else_=0,
+    )
+
+
+def _after(
+    columns: Sequence[Any], values: Sequence[object], *, descending: bool
+) -> Any:
+    """Keyset predicate: rows strictly after ``values`` in the given order.
+
+    The redundant bound on the leading key lets a matching index start at the
+    cursor instead of filtering the whole tenant.
+    """
+
+    def beyond(column: Any, value: object) -> Any:
+        return column < value if descending else column > value
+
+    lead, lead_value = columns[0], values[0]
+    bound = lead <= lead_value if descending else lead >= lead_value
+    alternatives = [
+        and_(
+            *[columns[index] == values[index] for index in range(position)],
+            beyond(columns[position], values[position]),
+        )
+        for position in range(len(columns))
+    ]
+    return and_(bound, or_(*alternatives))
 
 
 def _matching_items(
     session: Session,
     canonical_org: str,
     filters: Mapping[str, object],
-    cursor_position: tuple[str, str] | None,
+    cursor_position: CursorPosition | None,
     *,
     limit: int,
+    sort_key: str = _DEFAULT_SORT[0],
+    descending: bool = _DEFAULT_SORT[1],
+    triage: _TriageView | None = None,
 ) -> Iterator[dict[str, object]]:
-    """Yield matching items in ``firstSeenAt desc, findingId desc`` order.
+    """Yield matching items in the sort order, ``findingId`` breaking ties.
+
+    The default is ``firstSeenAt desc, findingId desc``. A backward cursor
+    yields the rows before its position, nearest first (the reverse order).
 
     Every filter on stored values runs in SQL, so without a risk band the
     statement is bounded by ``limit``. The risk band is the verified current
@@ -326,9 +495,77 @@ def _matching_items(
     silently filtered out. ``limit`` only bounds the SQL; callers stop reading.
     """
 
-    checked_scan_id = cast(str | None, filters["scanId"])
     checked_risk_band = filters["riskBand"]
-    triage = _TriageView.now()
+    triage = _TriageView.now() if triage is None else triage
+    stmt = _filtered_rows(session, canonical_org, filters, triage)
+    columns = [*_sort_columns(session, sort_key), Finding.id]
+    # A backward page reads towards the start of the list, nearest row first.
+    reading_descending = descending != (
+        cursor_position is not None and cursor_position.backward
+    )
+    if cursor_position is not None:
+        stmt = stmt.where(
+            _after(
+                columns,
+                [
+                    *_position_values(sort_key, cursor_position),
+                    cursor_position.item_id,
+                ],
+                descending=reading_descending,
+            )
+        )
+    stmt = stmt.order_by(
+        *[column.desc() if reading_descending else column.asc() for column in columns]
+    )
+
+    if checked_risk_band is None:
+        rows = session.execute(stmt.limit(limit)).all()
+        for offset in range(0, len(rows), _BATCH_SIZE):
+            yield from _finding_items(
+                session, canonical_org, rows[offset : offset + _BATCH_SIZE], triage
+            )
+        return
+
+    result = session.execute(stmt.execution_options(yield_per=_BATCH_SIZE))
+    try:
+        for partition in result.partitions():
+            for item in _finding_items(session, canonical_org, partition, triage):
+                current_risk = cast(dict[str, object], item["currentRisk"])
+                current_risk_band = (
+                    "not_evaluated"
+                    if current_risk["status"] == "not_evaluated"
+                    else current_risk["band"]
+                )
+                if current_risk_band == checked_risk_band:
+                    yield item
+    finally:
+        result.close()
+
+
+def _matching_count(
+    session: Session,
+    canonical_org: str,
+    filters: Mapping[str, object],
+    triage: _TriageView,
+) -> int:
+    """Count the rows of every stored-value filter with one SQL statement."""
+
+    stmt = _filtered_rows(session, canonical_org, filters, triage)
+    return int(
+        session.scalar(stmt.with_only_columns(func.count(Finding.id)).order_by(None))
+        or 0
+    )
+
+
+def _filtered_rows(
+    session: Session,
+    canonical_org: str,
+    filters: Mapping[str, object],
+    triage: _TriageView,
+) -> Any:
+    """The unordered rows matching every filter on stored values."""
+
+    checked_scan_id = cast(str | None, filters["scanId"])
     stmt = _finding_rows(
         organisation_id=canonical_org,
         project_id=cast(str | None, filters["projectId"]),
@@ -381,43 +618,7 @@ def _matching_items(
             )
         )
         stmt = stmt.where(Finding.id.in_(observed_findings))
-    first_seen_key = timestamp_order_key(session, Finding.first_seen_at)
-    if cursor_position is not None:
-        cursor_time = _cursor_datetime(cursor_position[0])
-        cursor_id = cursor_position[1]
-        stmt = stmt.where(
-            # The redundant bound lets the (organisation, first_seen_at, id)
-            # index start at the cursor instead of filtering the whole tenant.
-            first_seen_key <= cursor_time,
-            or_(
-                first_seen_key < cursor_time,
-                and_(first_seen_key == cursor_time, Finding.id < cursor_id),
-            ),
-        )
-    stmt = stmt.order_by(first_seen_key.desc(), Finding.id.desc())
-
-    if checked_risk_band is None:
-        rows = session.execute(stmt.limit(limit)).all()
-        for offset in range(0, len(rows), _BATCH_SIZE):
-            yield from _finding_items(
-                session, canonical_org, rows[offset : offset + _BATCH_SIZE], triage
-            )
-        return
-
-    result = session.execute(stmt.execution_options(yield_per=_BATCH_SIZE))
-    try:
-        for partition in result.partitions():
-            for item in _finding_items(session, canonical_org, partition, triage):
-                current_risk = cast(dict[str, object], item["currentRisk"])
-                current_risk_band = (
-                    "not_evaluated"
-                    if current_risk["status"] == "not_evaluated"
-                    else current_risk["band"]
-                )
-                if current_risk_band == checked_risk_band:
-                    yield item
-    finally:
-        result.close()
+    return stmt
 
 
 def _stored_value_filters(
@@ -433,7 +634,10 @@ def _stored_value_filters(
     valid row: the scanner severity of the metadata snapshot, the work view
     (an absent work item reads ``closed`` for a resolved Finding and
     ``untriaged`` otherwise) and an active exception that has not expired at
-    the page's single read instant.
+    the page's single read instant. The text search matches the projected
+    ``ruleId``, ``componentIdentity`` and ``title``; ``fixAvailable`` reads the
+    snapshot's ``fixedVersions``; ``minAgeDays`` compares ``firstSeenAt`` with
+    the same read instant.
     """
 
     severity = cast(str | None, filters["severity"])
@@ -470,7 +674,68 @@ def _stored_value_filters(
             .exists()
         )
         stmt = stmt.where(effective if exception == "effective" else ~effective)
+    query = cast(str | None, filters.get("q"))
+    if query is not None:
+        pattern = "%" + _escape_like(query) + "%"
+        stmt = stmt.where(
+            or_(
+                *[
+                    field.ilike(pattern, escape="\\")
+                    for field in (
+                        Finding.identity_snapshot["ruleId"].as_string(),
+                        Finding.identity_snapshot["componentIdentity"].as_string(),
+                        Finding.metadata_snapshot["title"].as_string(),
+                    )
+                ]
+            )
+        )
+    fix_available = cast(bool | None, filters.get("fixAvailable"))
+    if fix_available is not None:
+        # fixedVersions holds only non-empty strings, so a first entry means a
+        # scanner-reported fixed version exists.
+        first_fix = Finding.metadata_snapshot[("fixedVersions", 0)].as_string()
+        stmt = stmt.where(
+            first_fix.is_not(None) if fix_available else first_fix.is_(None)
+        )
+    kev = cast(bool | None, filters.get("kev"))
+    if kev is not None:
+        stmt = stmt.where(
+            _known_exploited(organisation_id)
+            if kev
+            else not_(_known_exploited(organisation_id))
+        )
+    min_age_days = cast(int | None, filters.get("minAgeDays"))
+    if min_age_days is not None:
+        stmt = stmt.where(
+            timestamp_order_key(session, Finding.first_seen_at)
+            <= triage.instant - timedelta(days=min_age_days)
+        )
     return stmt
+
+
+def _known_exploited(organisation_id: str) -> Any:
+    """A vulnerability whose CVE rule is in a retained CISA KEV record.
+
+    This is the intelligence lookup's rule: only a vulnerability's canonical
+    CVE rule identifies it, and KEV records always mean known exploited.
+    Retained records are never erased by a later feed.
+    """
+
+    listed = (
+        select(ThreatIntelRecord.id)
+        .where(
+            ThreatIntelRecord.organisation_id == organisation_id,
+            ThreatIntelRecord.provider == _KEV_PROVIDER,
+            ThreatIntelRecord.cve_id == Finding.identity_snapshot["ruleId"].as_string(),
+        )
+        .correlate(Finding)
+        .exists()
+    )
+    return and_(Finding.finding_type == "vulnerability", listed)
+
+
+def _escape_like(value: str) -> str:
+    return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
 def _work_status_expression() -> Any:

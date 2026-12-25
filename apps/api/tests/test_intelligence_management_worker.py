@@ -15,6 +15,7 @@ from repocheck_api.intelligence.core import IntelligenceError, parse_epss, parse
 from repocheck_api.intelligence.management_schemas import ConfigurationRequest
 from repocheck_api.intelligence.service import claim_refresh, finish_refresh
 from repocheck_api.models import (
+    Finding,
     Organisation,
     OrganisationMembership,
     ThreatIntelProviderState,
@@ -24,6 +25,7 @@ from repocheck_api.models import (
 from repocheck_api.settings import Settings
 from sqlalchemy import event, func, select
 from sqlalchemy.orm import sessionmaker
+from test_risk_intelligence_context import subject
 
 NOW = datetime(2026, 11, 8, 12, tzinfo=UTC)
 CVE = "CVE-2026-1234"
@@ -342,4 +344,222 @@ def test_expired_transport_cannot_replace_newer_lease_success_or_record_failure(
         assert state.consecutive_failures == 0 and state.last_error_code is None
         assert (
             session.scalar(select(func.count()).select_from(ThreatIntelSnapshot)) == 1
+        )
+
+
+def follow(session, admin, *, revision=0):
+    """Enable EPSS without a fixed selection: follow the active findings."""
+    return management.update_configuration(
+        session,
+        admin,
+        ENABLED,
+        "first-epss",
+        ConfigurationRequest(
+            schemaVersion="intelligence-configuration-request-v1",
+            expectedRevision=revision,
+            enabled=True,
+            requestedCves=[],
+        ),
+        "worker-test-follow",
+    )
+
+
+def finding(session, organisation_id, cve, *, state="active", finding_type=None):
+    _, identifier = subject(session, organisation_id=organisation_id, cve=cve)
+    row = session.get(Finding, identifier)
+    if state != "active":
+        row.state = row.operational_state = state
+        row.resolved_at = NOW if state == "resolved" else None
+    if finding_type is not None:
+        row.finding_type = finding_type
+    session.flush()
+
+
+class Epss:
+    """FIRST as a transport: records each lookup and omits CVEs it does not know."""
+
+    def __init__(self, unknown=()):
+        self.calls: list[tuple[str, ...]] = []
+        self.unknown = set(unknown)
+
+    def __call__(self, provider, *, requested_cves, fetched_at):
+        assert provider == "first-epss"
+        self.calls.append(requested_cves)
+        data = [
+            {
+                "cve": cve,
+                "epss": "0.6",
+                "percentile": "0.9",
+                "date": fetched_at.date().isoformat(),
+            }
+            for cve in requested_cves
+            if cve not in self.unknown
+        ]
+        return parse_epss(
+            json.dumps(
+                {
+                    "status": "OK",
+                    "status-code": 200,
+                    "version": "1.0",
+                    "total": len(data),
+                    "offset": 0,
+                    "limit": 100,
+                    "data": data,
+                }
+            ).encode(),
+            requested_cves=requested_cves,
+            fetched_at=fetched_at,
+        )
+
+
+def test_epss_without_a_selection_follows_only_this_tenants_active_cve_findings(
+    database,
+):
+    sessions, _clock = database
+    with sessions() as session, session.begin():
+        admin, other = actor(session), actor(session)
+        follow(session, admin)
+        for cve in ("CVE-2026-2000", "CVE-2026-1000", "CVE-2026-1000"):
+            finding(session, admin.organisation_id, cve)
+        finding(session, admin.organisation_id, "CVE-2026-3000", state="resolved")
+        finding(session, admin.organisation_id, "CVE-2026-4000", state="historical")
+        finding(session, admin.organisation_id, "CVE-2026-5000", finding_type="license")
+        finding(session, admin.organisation_id, "GHSA-aaaa-bbbb-cccc")
+        finding(session, admin.organisation_id, "CVE-invalid")
+        finding(session, other.organisation_id, "CVE-2026-6000")
+    epss = Epss()
+    assert management.refresh_due(sessions, ENABLED, fetcher=epss).status == "updated"
+    assert epss.calls == [("CVE-2026-1000", "CVE-2026-2000")]
+    # The saved selection stays empty; the lookup itself is kept with the snapshot.
+    with sessions() as session:
+        snapshot = session.scalar(select(ThreatIntelSnapshot))
+        assert snapshot.payload["requestedCves"] == ["CVE-2026-1000", "CVE-2026-2000"]
+
+
+def test_epss_follow_looks_up_a_new_finding_within_the_hour_and_the_rest_daily(
+    database,
+):
+    sessions, clock = database
+    with sessions() as session, session.begin():
+        admin = actor(session)
+        follow(session, admin)
+        finding(session, admin.organisation_id, "CVE-2026-1000")
+    epss = Epss()
+
+    def tick(**elapsed):
+        clock.value += timedelta(**elapsed)
+        return management.refresh_due(sessions, ENABLED, fetcher=epss).status
+
+    assert tick() == "updated"
+    # Everything is covered today: the hourly check itself sends nothing.
+    assert tick(minutes=61) == "not_due" and len(epss.calls) == 1
+    with sessions() as session, session.begin():
+        finding(session, admin.organisation_id, "CVE-2026-2000")
+    assert tick(seconds=15) == "updated"
+    assert "CVE-2026-2000" in epss.calls[-1] and len(epss.calls) == 2
+    with sessions() as session, session.begin():
+        finding(session, admin.organisation_id, "CVE-2026-3000")
+    # Never more than one lookup an hour, however many findings arrive.
+    assert tick(minutes=5) == "not_due"
+    assert tick(minutes=56) == "updated" and len(epss.calls) == 3
+    assert tick(minutes=61) == "not_due"
+    assert tick(days=1) == "updated" and len(epss.calls) == 4
+    assert epss.calls[-1] == ("CVE-2026-1000", "CVE-2026-2000", "CVE-2026-3000")
+
+
+def test_epss_follow_rotates_through_more_cves_than_one_lookup_can_hold(database):
+    sessions, clock = database
+    cves = [f"CVE-2026-{number}" for number in range(1000, 1230)]
+    with sessions() as session, session.begin():
+        admin = actor(session)
+        follow(session, admin)
+        for cve in cves:
+            finding(session, admin.organisation_id, cve)
+    # More than a full batch FIRST never scores must not crowd out the others.
+    epss = Epss(unknown=cves[:99])
+    for _ in range(3):
+        assert (
+            management.refresh_due(sessions, ENABLED, fetcher=epss).status == "updated"
+        )
+        clock.value += timedelta(minutes=61)
+    assert management.refresh_due(sessions, ENABLED, fetcher=epss).status == "not_due"
+    assert all(len(call) == 100 for call in epss.calls)
+    assert {cve for call in epss.calls for cve in call} == set(cves)
+
+
+def test_epss_follow_survives_a_wave_of_cves_that_first_has_not_scored_yet(database):
+    sessions, clock = database
+    wave = [f"CVE-2026-{number}" for number in range(5000, 5150)]
+    with sessions() as session, session.begin():
+        admin = actor(session)
+        follow(session, admin)
+        finding(session, admin.organisation_id, "CVE-2026-9000")
+    epss = Epss(unknown=wave)
+    assert management.refresh_due(sessions, ENABLED, fetcher=epss).status == "updated"
+    with sessions() as session, session.begin():
+        for cve in wave:
+            finding(session, admin.organisation_id, cve)
+    # An answer without a single score counts as an outage and starts a backoff.
+    for _ in range(2):
+        clock.value += timedelta(minutes=61)
+        assert (
+            management.refresh_due(sessions, ENABLED, fetcher=epss).status == "updated"
+        )
+    assert {cve for call in epss.calls for cve in call} == {"CVE-2026-9000", *wave}
+
+
+def test_epss_follow_keeps_long_identifiers_within_the_lookup_limit(database):
+    sessions, _clock = database
+    with sessions() as session, session.begin():
+        admin = actor(session)
+        follow(session, admin)
+        for number in range(100):
+            finding(session, admin.organisation_id, f"CVE-2026-{'1' * 16}{number:03d}")
+    epss = Epss()
+    assert management.refresh_due(sessions, ENABLED, fetcher=epss).status == "updated"
+    assert 1 <= len(epss.calls[0]) < 100 and len(",".join(epss.calls[0])) <= 2000
+
+
+def test_epss_follow_without_active_cves_neither_fetches_nor_blocks_others(database):
+    sessions, clock = database
+    with sessions() as session, session.begin():
+        empty = actor(session)
+        follow(session, empty)
+    clock.value += timedelta(minutes=1)
+    with sessions() as session, session.begin():
+        busy = actor(session)
+        follow(session, busy)
+        finding(session, busy.organisation_id, "CVE-2026-1000")
+    epss = Epss()
+    assert management.refresh_due(sessions, ENABLED, fetcher=epss).status == "updated"
+    assert management.refresh_due(sessions, ENABLED, fetcher=epss).status == "not_due"
+    assert len(epss.calls) == 1
+    with sessions() as session:
+        assert (
+            session.get(ThreatIntelProviderState, (empty.organisation_id, "first-epss"))
+            is None
+        )
+
+
+def test_switching_from_follow_to_a_fixed_selection_supersedes_the_running_lookup(
+    database,
+):
+    sessions, _clock = database
+    with sessions() as session, session.begin():
+        admin = actor(session)
+        follow(session, admin)
+        finding(session, admin.organisation_id, "CVE-2026-1000")
+    epss = Epss()
+
+    def fetch(provider, *, requested_cves, fetched_at):
+        with sessions() as session, session.begin():
+            configure(session, admin, revision=1)
+        return epss(provider, requested_cves=requested_cves, fetched_at=fetched_at)
+
+    assert (
+        management.refresh_due(sessions, ENABLED, fetcher=fetch).status == "superseded"
+    )
+    with sessions() as session:
+        assert (
+            session.scalar(select(func.count()).select_from(ThreatIntelSnapshot)) == 0
         )

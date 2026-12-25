@@ -5,7 +5,7 @@ import { useSearchParams } from 'next/navigation';
 import { useRef, useState, type FormEvent } from 'react';
 import { ApiError } from '../../lib/api';
 import { HUMAN_ACCESS_ROLES, humanAccessChange, humanAccessListPath, humanAccessMemberHref, humanAccessPath, humanAccessProjectChange, humanAccessProjectHref, isHumanAccessSearch, isHumanAccessRole, matchesHumanAccessChange, readHumanAccess, readHumanAccessMember, readHumanAccessProjects, readHumanAccessSelection, type HumanAccessChange, type HumanAccessMember, type HumanAccessRole } from '../../lib/human-access';
-import { humanize } from '../../lib/view-models';
+import { formatTimestamp, humanize } from '../../lib/view-models';
 import { useApiQuery, useConnection } from '../connection-provider';
 import { useApiOperation } from '../use-api-operation';
 import { AsyncState, ShortId } from '../ui';
@@ -148,7 +148,7 @@ function AccessWorkspace({ organisationId, selected, projectId }: { organisation
       const href = selected === undefined && !choosingAssignee ? humanAccessMemberHref(member.userId, projectId) : null;
       const assignmentState = choosingAssignee && projectId && (member.projectIds.includes(projectId) ? 'Already assigned' : member.projectIds.length >= 64 ? 'Assignment limit reached' : null);
       const actionsDisabled = !editable || pending || membersQuery.loading || blocked;
-      return <tr key={member.userId}><td>{member.displayName}<br />{href ? <Link href={href} prefetch={false} title="Open this membership"><ShortId value={member.userId} /></Link> : <ShortId value={member.userId} />}</td><td>{humanize(member.role)}</td><td>{member.disabledAt ? `Disabled at ${member.disabledAt}` : 'Enabled'}</td><td>{member.projectIds.length}</td><td><div className="button-row">
+      return <tr key={member.userId}><td>{member.displayName}<br />{href ? <Link href={href} prefetch={false} title="Open this membership"><ShortId value={member.userId} /></Link> : <ShortId value={member.userId} />}</td><td>{humanize(member.role)}</td><td>{member.disabledAt ? `Disabled at ${formatTimestamp(member.disabledAt)}` : 'Enabled'}</td><td>{member.projectIds.length}</td><td><div className="button-row">
         {assignmentState || <button type="button" className="button button--quiet" disabled={actionsDisabled || Boolean(draft?.assignment)} onClick={() => choose(member, choosingAssignee ? 'add' : undefined)}>{choosingAssignee ? 'Start assignment draft' : 'Edit local access'}</button>}
         {editable && listedProject && selected === undefined && <button type="button" className="button button--quiet" disabled={actionsDisabled || draft !== null} onClick={() => choose(member, 'remove')}>Start removal draft</button>}
       </div></td></tr>;

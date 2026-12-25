@@ -115,7 +115,7 @@ try {
   const currentScan = scanHistory.getByRole("row").filter({ has: page.locator(`a[href="/scans/${scanA}"]`) });
   await currentScan.locator(`a[href="/scans/${scanA}"]`).waitFor();
   assert(await scanHistory.locator("..").evaluate(fits));
-  assert.deepEqual(await scanHistory.getByRole("columnheader").allTextContents(), ["Scan", "Status / stage", "Created", "Trace"]);
+  assert.deepEqual(await scanHistory.getByRole("columnheader").allTextContents(), ["Scan", "Status / stage", "Created", "Links"]);
   const scanDetails = currentScan.getByText("Scan metadata", { exact: true });
   await scanDetails.click();
   assert(await scanDetails.evaluate((summary) => summary.parentElement.open));

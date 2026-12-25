@@ -2,10 +2,11 @@
 
 import { useState } from 'react';
 import { ApiError } from '../../lib/api';
-import { intelligenceConfigurationPath, intelligenceConfigurationRequest, matchesIntelligenceConfiguration, parseIntelligenceCves, readIntelligenceManagement, readProviderSnapshot, type IntelligenceManagement, type IntelligenceProvider, type IntelligenceProviderState } from '../../lib/intelligence-management';
+import { epssSelection, intelligenceConfigurationPath, intelligenceConfigurationRequest, matchesIntelligenceConfiguration, parseIntelligenceCves, readIntelligenceManagement, readProviderSnapshot, type IntelligenceManagement, type IntelligenceProvider, type IntelligenceProviderState } from '../../lib/intelligence-management';
 import { canActivate } from '../../lib/policy';
 import { useApiQuery, useConnection } from '../connection-provider';
 import { useApiOperation } from '../use-api-operation';
+import { formatTimestamp } from '../../lib/view-models';
 import { AsyncState, ShortId, StateBadge } from '../ui';
 
 const PROVIDER_NAMES = { 'cisa-kev': 'CISA Known Exploited Vulnerabilities', 'first-epss': 'FIRST Exploit Prediction Scoring System (EPSS)' } as const;
@@ -27,7 +28,7 @@ function ProviderSnapshot({ organisationId, provider, snapshotId }: { organisati
       {snapshot && <dl className="key-values">
         <div><dt>Source freshness</dt><dd>{snapshot.status === 'fresh' ? 'Fresh' : 'Stale'} at <time dateTime={snapshot.asOf}>{snapshot.asOf}</time></dd></div>
         <div><dt>Source time</dt><dd><time dateTime={snapshot.sourceTime}>{snapshot.sourceTime}</time></dd></div>
-        <div><dt>Fetched at</dt><dd><time dateTime={snapshot.fetchedAt}>{snapshot.fetchedAt}</time></dd></div>
+        <div><dt>Fetched at</dt><dd><time dateTime={snapshot.fetchedAt} title={snapshot.fetchedAt}>{formatTimestamp(snapshot.fetchedAt)}</time></dd></div>
         <div><dt>Content digest</dt><dd><code className="code">{snapshot.contentDigest}</code></dd></div>
       </dl>}
     </>}
@@ -64,7 +65,7 @@ function IntelligenceWorkspace({ organisationId }: { organisationId: string }) {
     const previous = draft.base.providers.find(item => item.provider === provider.provider)!;
     const body = values === null ? null : intelligenceConfigurationRequest(provider.provider, previous.revision, draft.enabled, values);
     setError(null); setMessage(null);
-    if (!path || !body) { setError(new ApiError('EPSS requires 1–100 unique canonical CVE identifiers when enabled, with at most 2000 comma-separated characters. CISA KEV uses no CVE selection.', 400, 'INTELLIGENCE_CONFIGURATION_INVALID')); return; }
+    if (!path || !body) { setError(new ApiError('A fixed EPSS selection holds at most 100 unique canonical CVE identifiers and 2000 comma-separated characters. Leave it empty to follow the active findings. CISA KEV uses no CVE selection.', 400, 'INTELLIGENCE_CONFIGURATION_INVALID')); return; }
     const actorId = connection!.actor.actor_id;
     void run(async signal => {
       const raw = await send<unknown>(path, body, signal);
@@ -95,14 +96,14 @@ function IntelligenceWorkspace({ organisationId }: { organisationId: string }) {
           return <section className="card" key={provider.provider} aria-labelledby={`intel-${provider.provider}-title`}>
             <h3 id={`intel-${provider.provider}-title`}>{PROVIDER_NAMES[provider.provider]}</h3>
             <p><StateBadge state={provider.enabled ? 'enabled' : 'disabled'} /> · configuration revision {provider.revision}{provider.refreshInProgress && ' · Refresh in progress'}</p>
-            <dl className="key-values"><div><dt>Last successful refresh</dt><dd>{provider.lastSuccessfulRefreshAt ?? 'Never refreshed'}</dd></div><div><dt>Next eligible attempt</dt><dd>{provider.nextAttemptAt ?? 'No provider attempt recorded'}</dd></div><div><dt>Retained snapshot</dt><dd>{provider.snapshotId ? <ShortId value={provider.snapshotId} /> : 'No retained snapshot'}</dd></div><div><dt>Last provider error</dt><dd>{provider.lastErrorCode ?? 'None recorded'}</dd></div>{provider.updatedAt && <div><dt>Configuration changed</dt><dd>{provider.updatedAt} by human user <ShortId value={provider.updatedBy!.actorId} /></dd></div>}</dl>
+            <dl className="key-values"><div><dt>Last successful refresh</dt><dd>{provider.lastSuccessfulRefreshAt ? <time dateTime={provider.lastSuccessfulRefreshAt} title={provider.lastSuccessfulRefreshAt}>{formatTimestamp(provider.lastSuccessfulRefreshAt)}</time> : 'Never refreshed'}</dd></div><div><dt>Next eligible attempt</dt><dd>{provider.nextAttemptAt ? <time dateTime={provider.nextAttemptAt} title={provider.nextAttemptAt}>{formatTimestamp(provider.nextAttemptAt)}</time> : 'No provider attempt recorded'}</dd></div><div><dt>Retained snapshot</dt><dd>{provider.snapshotId ? <ShortId value={provider.snapshotId} /> : 'No retained snapshot'}</dd></div>{provider.provider === 'first-epss' && <div><dt>Looked-up CVEs</dt><dd>{epssSelection(provider)}</dd></div>}<div><dt>Last provider error</dt><dd>{provider.lastErrorCode ?? 'None recorded'}</dd></div>{provider.updatedAt && <div><dt>Configuration changed</dt><dd><time dateTime={provider.updatedAt} title={provider.updatedAt}>{formatTimestamp(provider.updatedAt)}</time> by human user <ShortId value={provider.updatedBy!.actorId} /></dd></div>}</dl>
             {provider.snapshotId && <ProviderSnapshot key={provider.snapshotId} organisationId={organisationId} provider={provider.provider} snapshotId={provider.snapshotId} />}
             {editable ? <form onSubmit={event => { event.preventDefault(); save(provider); }}><fieldset disabled={pending || query.loading || blocked[provider.provider] === true}><legend>Configure {provider.provider}</legend>
               <label className="field"><span>Enable {provider.provider} refresh</span><input type="checkbox" checked={draft?.enabled ?? provider.enabled} onChange={event => edit(provider, { enabled: event.target.checked })} /></label>
               {provider.provider === 'first-epss' ? <label className="field"><span>EPSS CVE selection</span><textarea className="control-input" rows={5} maxLength={4096} autoComplete="off" spellCheck={false} value={draft?.cves ?? provider.requestedCves.join('\n')} onChange={event => edit(provider, { cves: event.target.value })} aria-describedby="intel-epss-selection-help" /></label> : <p>CISA KEV refreshes its fixed bounded catalogue; no CVE selection is sent.</p>}
-              {provider.provider === 'first-epss' && <p id="intel-epss-selection-help">Enter unique canonical IDs such as CVE-2024-1234, separated by commas or whitespace. Enabling this feed sends the selected CVE identifiers to FIRST. At most 100 IDs and 2000 comma-separated characters are sent per lookup.</p>}
+              {provider.provider === 'first-epss' && <p id="intel-epss-selection-help">Leave this empty to follow the active findings: new CVE findings are then looked up within about an hour and all of them once a day. Or enter a fixed selection of unique canonical IDs such as CVE-2024-1234, separated by commas or whitespace. Enabling this feed sends the CVE identifiers it looks up to FIRST. At most 100 IDs and 2000 comma-separated characters are sent per lookup.</p>}
               <button className="button button--primary" type="submit" disabled={!changed}>Save {provider.provider} configuration</button>
-            </fieldset></form> : provider.provider === 'first-epss' && <p>Selected CVEs: {provider.requestedCves.length ? provider.requestedCves.join(', ') : 'None'}</p>}
+            </fieldset></form> : null}
             {blocked[provider.provider] && <p role="alert">This revision changed or the save outcome could not be verified. Refresh feed configuration, review the latest values and apply your change again. The previous revision cannot overwrite another administrator’s change.</p>}
           </section>;
         })}

@@ -66,6 +66,7 @@ class FixtureApi:
         self.ack_lost = False
         self.published = 0
         self.receipt = None
+        self.cancelled = None
         self.targets = []
 
     def target(self, number=7, head=PULL_HEAD, base=MERGE_BASE, fork=False):
@@ -145,6 +146,7 @@ class FixtureApi:
             self.issued += 1
             self.issued_on.append((head["branchId"], head["sourceEventRef"]))
             self.run_head = head["branchHeadEventId"]
+            self.cancelled = None
             now = datetime.now(UTC)
             return dict(
                 repositoryId=RESOURCE,
@@ -166,13 +168,16 @@ class FixtureApi:
                 scanRunId=RESOURCE,
                 scanId=SID if self.status else None,
                 scanStatus=self.status,
-                cancelledAt=None,
+                cancelledAt=self.cancelled,
                 serverExpired=False,
                 repositoryId=RESOURCE,
                 branchHeadEventId=self.run_head,
                 receiptId=self.receipt,
                 evidenceId=SID,
             )
+        if path.endswith("/cancel"):
+            self.cancelled = datetime.now(UTC).isoformat()
+            return {}
         if path.endswith("/receipt"):
             self.receipt = body["receiptId"]
             return dict(
@@ -278,6 +283,255 @@ def test_restart_reuses_exact_accepted_scan_and_drains_next_commit(tmp_path):
     assert api.issued == 2 and api.published == 2
     status = json.loads((tmp_path / "status.json").read_bytes())
     assert status["cursor"] == SECOND and status["state"] == "idle"
+
+
+def _journal(root):
+    return json.loads((root / "journal.json").read_bytes())
+
+
+def _status(root):
+    return json.loads((root / "status.json").read_bytes())
+
+
+def _rewrite(root, change):
+    """Edit the journal in place, as time or an older release left it."""
+    path = root / "journal.json"
+    document = json.loads(path.read_bytes())
+    change(document)
+    path.write_bytes(poll.canonical(document))
+    path.chmod(0o600)
+
+
+def _hours_ago(hours):
+    return (datetime.now(UTC) - timedelta(hours=hours)).isoformat()
+
+
+def _scanned_head(root, api):
+    """A branch whose only commit after the anchor has a completed scan."""
+    _scanner_stub(root)
+    source = FixtureSource(root, branch={ANCHOR: [FIRST], FIRST: [], SECOND: []})
+    _drain(root, api, None, source, FIRST)
+    return source
+
+
+def _refuse(root, commit):
+    """The isolated scanner rejects this commit, as it does for a symlink."""
+    scanner = root / "source-scan.sh"
+    accepted = scanner.read_text()
+    scanner.write_text(f'[[ "$2" != {commit} ]] || exit 1\n{accepted}')
+
+
+def _exhaust(root, api, source, commit):
+    """Use up every scan attempt of one commit."""
+    before = len(api.issued_on)
+    api.status = None
+    for _ in range(3):
+        with pytest.raises(poll.PollError, match="offline_scan_failed"):
+            _producer(root, api, source=source).tick()
+    with pytest.raises(poll.PollError, match="retry_limit"):
+        _producer(root, api, source=source).tick()
+    assert [row[1] for row in api.issued_on[before:]] == [commit] * 3
+
+
+def test_unchanged_head_is_scanned_again_after_a_day(tmp_path):
+    api = FixtureApi()
+    source = _scanned_head(tmp_path, api)
+
+    _rewrite(tmp_path, lambda j: j.update(lastScanAt=_hours_ago(23)))
+    _producer(tmp_path, api, source=source).tick()
+    assert api.issued == 1
+
+    # New advisories need a new scan of the same commit and the same head.
+    due = _hours_ago(25)
+    _rewrite(tmp_path, lambda j: j.update(lastScanAt=due))
+    _drain(tmp_path, api, None, source, FIRST)
+    assert api.issued_on == [(RESOURCE, FIRST)] * 2
+    assert api.heads[RESOURCE]["generation"] == 1
+    journal = _journal(tmp_path)
+    assert journal["cursor"] == FIRST and journal["pending"] is None
+    assert journal["lastScanAt"] > due
+
+    _producer(tmp_path, api, source=source).tick()
+    assert api.issued == 2
+    assert _status(tmp_path)["state"] == "idle"
+
+
+@pytest.mark.parametrize("recorded", [None, "2999-01-01T00:00:00+00:00"])
+def test_unknown_or_future_scan_time_does_not_postpone_the_rescan(tmp_path, recorded):
+    api = FixtureApi()
+    source = _scanned_head(tmp_path, api)
+
+    def change(journal):
+        # Journals of earlier releases have no scan time.
+        journal.pop("lastScanAt", None)
+        if recorded is not None:
+            journal["lastScanAt"] = recorded
+
+    _rewrite(tmp_path, change)
+    _drain(tmp_path, api, None, source, FIRST)
+    assert api.issued == 2
+
+
+def test_commit_that_arrives_during_a_rescan_is_scanned_next(tmp_path):
+    api = FixtureApi()
+    source = _scanned_head(tmp_path, api)
+    _rewrite(tmp_path, lambda j: j.update(lastScanAt=_hours_ago(25)))
+    api.status = None
+    _producer(tmp_path, api, source=source).tick()
+    source.branch[FIRST] = [SECOND]
+    api.completed(FIRST)
+    _producer(tmp_path, api, source=source).tick()
+    _drain(tmp_path, api, None, source, SECOND)
+    assert [row[1] for row in api.issued_on] == [FIRST, FIRST, SECOND]
+    assert _journal(tmp_path)["cursor"] == SECOND
+
+
+def test_unscannable_commit_is_recorded_and_later_commits_continue(tmp_path):
+    api = FixtureApi()
+    _scanner_stub(tmp_path)
+    _refuse(tmp_path, FIRST)
+    source = FixtureSource(tmp_path)
+
+    _exhaust(tmp_path, api, source, FIRST)
+    journal = _journal(tmp_path)
+    assert journal["cursor"] == FIRST and journal["pending"] is None
+    assert journal["lastScan"] is None
+    failure = journal["failure"]
+    assert failure["commit"] == FIRST and failure["code"] == "offline_scan_failed"
+    assert journal["failed"] == [failure]
+
+    _drain(tmp_path, api, None, source, SECOND)
+    journal = _journal(tmp_path)
+    assert journal["cursor"] == SECOND and journal["failure"] is None
+    # The commit without evidence stays on record.
+    assert journal["failed"] == [failure]
+
+
+def test_failed_head_is_retried_after_six_hours(tmp_path):
+    api = FixtureApi()
+    source = _scanned_head(tmp_path, api)
+    source.branch[FIRST] = [SECOND]
+    accepted = (tmp_path / "source-scan.sh").read_text()
+    _refuse(tmp_path, SECOND)
+    _exhaust(tmp_path, api, source, SECOND)
+
+    _producer(tmp_path, api, source=source).tick()
+    status = _status(tmp_path)
+    assert status["state"] == "idle" and status["failure"]["commit"] == SECOND
+    assert api.issued == 4
+
+    (tmp_path / "source-scan.sh").write_text(accepted)
+    _rewrite(tmp_path, lambda j: j["failure"].update(at=_hours_ago(7)))
+    _drain(tmp_path, api, None, source, SECOND)
+    journal = _journal(tmp_path)
+    assert journal["failure"] is None and journal["failed"] == []
+
+
+def test_worker_failure_does_not_block_the_branch(tmp_path):
+    api = FixtureApi()
+    _scanner_stub(tmp_path)
+    source = FixtureSource(tmp_path)
+    _producer(tmp_path, api, source=source).tick()
+    api.status = "failed"
+    with pytest.raises(poll.PollError, match="worker_scan_failed"):
+        _producer(tmp_path, api, source=source).tick()
+    assert _journal(tmp_path)["failure"]["code"] == "worker_scan_failed"
+    assert not (tmp_path / "pending-report.json").exists()
+    _drain(tmp_path, api, None, source, SECOND)
+    assert _journal(tmp_path)["cursor"] == SECOND
+
+
+def test_failing_ticks_keep_the_time_of_the_first_failure(tmp_path):
+    producer = _producer(tmp_path, FixtureApi())
+    producer.trouble("git_operation_failed")
+    since = _status(tmp_path)["failingSince"]
+    producer.trouble("api_transport_unavailable")
+    status = _status(tmp_path)
+    assert status["state"] == "api_transport_unavailable"
+    assert status["failingSince"] == since
+    producer.status("idle")
+    assert "failingSince" not in _status(tmp_path)
+
+
+def _write_status(root, **fields):
+    now = datetime.now(UTC).isoformat()
+    path = root / "status.json"
+    path.write_text(
+        json.dumps({"state": "idle", "at": now, "lastScanAt": now} | fields)
+    )
+    path.chmod(0o600)
+
+
+@pytest.mark.parametrize(
+    ("fields", "expected"),
+    [
+        ({}, None),
+        # Before the first scan of a new branch there is nothing to miss.
+        ({"lastScanAt": None}, None),
+        ({"lastScanAt": 35}, None),
+        ({"lastScanAt": 37}, "last completed scan was at"),
+        ({"at": 3}, "no poll finished since"),
+        ({"failingSince": 0.4, "state": "api_http_500"}, None),
+        ({"failingSince": 0.6, "state": "api_http_500"}, "api_http_500"),
+    ],
+)
+def test_health_names_what_the_operator_must_look_at(tmp_path, fields, expected):
+    ages = {
+        key: _hours_ago(value) if isinstance(value, int | float) else value
+        for key, value in fields.items()
+    }
+    _write_status(tmp_path, **ages)
+    problem = poll.health(tmp_path)
+    if expected is None:
+        assert problem is None
+    else:
+        assert expected in problem
+
+
+def test_health_reports_a_commit_without_evidence_at_once(tmp_path):
+    failure = {"commit": FIRST, "code": "offline_scan_failed", "at": _hours_ago(0)}
+    _write_status(tmp_path, failure=failure)
+    problem = poll.health(tmp_path)
+    assert FIRST[:12] in problem and "offline_scan_failed" in problem
+
+
+def test_health_reports_missing_status_and_a_forgotten_pause(tmp_path):
+    assert "no readable poll status" in poll.health(tmp_path)
+    _write_status(tmp_path, at=_hours_ago(3))
+    (tmp_path / "PAUSED").touch()
+    assert "PAUSED" in poll.health(tmp_path)
+
+
+def test_command_line_records_failing_ticks_and_reports_them(
+    tmp_path, monkeypatch, capsys
+):
+    def unreachable(path, body=None, **_):
+        raise poll.PollError("api_transport_unavailable")
+
+    for name, content in (
+        ("config.json", json.dumps(_config())),
+        ("producer-token", "vw_" + "t" * 24),
+    ):
+        (tmp_path / name).write_text(content)
+        (tmp_path / name).chmod(0o600)
+    monkeypatch.setattr(poll, "Api", lambda token, root: unreachable)
+    monkeypatch.setattr(poll, "Source", lambda root, config: FixtureSource(root))
+    # main() narrows the umask of its own process; leave the test process alone.
+    monkeypatch.setattr(poll.os, "umask", lambda mask: mask)
+
+    def run(*options):
+        monkeypatch.setattr("sys.argv", ["poll", str(tmp_path), *options])
+        return poll.main(), capsys.readouterr().out.strip()
+
+    assert run() == (1, "api_transport_unavailable")
+    # A single failed tick is not a problem yet; half an hour of them is.
+    assert run("--health") == (0, "")
+    _write_status(
+        tmp_path, state="api_transport_unavailable", failingSince=_hours_ago(1)
+    )
+    assert run()[0] == 1
+    code, problem = run("--health")
+    assert code == 1 and "api_transport_unavailable" in problem
 
 
 def test_lost_issuance_ack_waits_and_does_not_create_new_run_early(tmp_path):

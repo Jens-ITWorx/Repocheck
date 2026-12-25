@@ -7,6 +7,12 @@ export const FINDING_CHANGES = ["new", "regressed"] as const;
 export const RISK_BANDS = ["low", "moderate", "high", "severe", "immediate", "not_evaluated"] as const;
 export const WORK_STATUSES = ["untriaged", "triaged", "fix_planned", "remediating", "verifying", "closed"] as const;
 export const EXCEPTION_FILTERS = ["effective", "none"] as const;
+export const YES_NO_FILTERS = ["true", "false"] as const;
+export const FINDING_SORTS = ["firstSeenAt", "lastSeenAt", "severity"] as const;
+export const SORT_ORDERS = ["asc", "desc"] as const;
+export const FINDING_SEARCH_MAX_LENGTH = 128;
+export const MIN_AGE_DAYS_MAX = 3650;
+const CONTROL_CHARACTER = /[\p{Cc}\p{Cf}\p{Cs}]/u;
 const UUID_VALUE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const TRANSITION_VALUE = /^(\d{4}-\d{2}-\d{2})\/(new|resolved|regressed)\/(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z)(?![\s\S])/;
 
@@ -24,6 +30,9 @@ export type FindingSeverityFilter = (typeof FINDING_SEVERITIES)[number];
 export type FindingTypeFilter = (typeof FINDING_TYPES)[number];
 export type FindingChangeFilter = (typeof FINDING_CHANGES)[number];
 export type FindingRiskBandFilter = (typeof RISK_BANDS)[number];
+export type YesNoFilter = (typeof YES_NO_FILTERS)[number];
+export type FindingSort = (typeof FINDING_SORTS)[number];
+export type SortOrder = (typeof SORT_ORDERS)[number];
 
 export type FindingFilterValues = {
   state: FindingStateFilter | "";
@@ -40,9 +49,19 @@ export type FindingFilterValues = {
   assignee: "me" | "unassigned" | string;
   overdue: "true" | "";
   exception: (typeof EXCEPTION_FILTERS)[number] | "";
+  /** Text in the rule or CVE id, component or title; trimmed, at most 128 characters. */
+  q: string;
+  fixAvailable: YesNoFilter | "";
+  /** In the retained CISA Known Exploited Vulnerabilities records. */
+  kev: YesNoFilter | "";
+  /** First seen at least this many whole days ago, 1-3650. */
+  minAgeDays: string;
 };
 
 export type FindingSearchState = FindingFilterValues & {
+  /** "" is the default order: first seen, newest first. */
+  sort: FindingSort | "";
+  order: SortOrder | "";
   cursor: string | null;
   limit: number;
 };
@@ -63,6 +82,10 @@ const FILTER_KEYS = [
   "assignee",
   "overdue",
   "exception",
+  "q",
+  "fixAvailable",
+  "kev",
+  "minAgeDays",
 ] as const;
 
 type FilterKey = (typeof FILTER_KEYS)[number];
@@ -83,6 +106,26 @@ function enumValue<T extends readonly string[]>(
 function boundedLimit(value: string | null): number {
   if (!value || !/^\d+$/.test(value)) return DEFAULT_PAGE_LIMIT;
   return Math.max(1, Math.min(MAX_PAGE_LIMIT, Number(value)));
+}
+
+/** Trimmed search text; anything the API would refuse reads as no search. */
+export function searchTextValue(value: string | null | undefined): string {
+  const text = (value ?? "").trim();
+  return text.length <= FINDING_SEARCH_MAX_LENGTH && !CONTROL_CHARACTER.test(text) ? text : "";
+}
+
+export function minAgeDaysValue(value: string | null | undefined): string {
+  return value && /^[1-9]\d{0,3}$/.test(value) && Number(value) <= MIN_AGE_DAYS_MAX ? value : "";
+}
+
+/** Defaults are stored as "" so the default order keeps its original URLs and cursors. */
+function sortValue(sort: string | null, order: string | null): { sort: FindingSort | ""; order: SortOrder | "" } {
+  const key = enumValue(sort, FINDING_SORTS);
+  const direction = enumValue(order, SORT_ORDERS);
+  return {
+    sort: key === "firstSeenAt" ? "" : key,
+    order: direction === "desc" ? "" : direction,
+  };
 }
 
 function assigneeValue(value: string | null): string {
@@ -115,6 +158,11 @@ export function readFindingSearch(input: SearchInput): FindingSearchState {
     assignee: assigneeValue(params.get("assignee")),
     overdue: params.get("overdue") === "true" ? "true" : "",
     exception: enumValue(params.get("exception"), EXCEPTION_FILTERS),
+    q: searchTextValue(params.get("q")),
+    fixAvailable: enumValue(params.get("fixAvailable"), YES_NO_FILTERS),
+    kev: enumValue(params.get("kev"), YES_NO_FILTERS),
+    minAgeDays: minAgeDaysValue(params.get("minAgeDays")),
+    ...sortValue(params.get("sort"), params.get("order")),
     cursor: cursor || null,
     limit: boundedLimit(params.get("limit")),
   };
@@ -131,6 +179,9 @@ export function findingSearchParams(
     if (value) params.set(key, value);
   }
   if (search.transition !== undefined) params.set("transition", search.transition);
+  const order = sortValue(search.sort, search.order);
+  if (order.sort) params.set("sort", order.sort);
+  if (order.order) params.set("order", order.order);
   params.set("limit", String(boundedLimit(String(search.limit))));
   if (options.includeCursor !== false && search.cursor) {
     params.set("cursor", search.cursor);
@@ -217,6 +268,7 @@ export function updateFindingCursor(
   return findingSearchParams({ ...current, cursor }).toString();
 }
 
+/** Sorting is not a filter: clearing filters keeps the order and page size. */
 export function clearFindingFilters(input: SearchInput): string {
   const current = readFindingSearch(input);
   return findingSearchParams({
@@ -232,9 +284,49 @@ export function clearFindingFilters(input: SearchInput): string {
     assignee: "",
     overdue: "",
     exception: "",
+    q: "",
+    fixAvailable: "",
+    kev: "",
+    minAgeDays: "",
+    sort: current.sort,
+    order: current.order,
     cursor: null,
     limit: current.limit,
   }).toString();
+}
+
+export const FINDING_SORT_OPTIONS = [
+  { value: "firstSeenAt:desc", label: "First seen, newest first" },
+  { value: "firstSeenAt:asc", label: "First seen, oldest first" },
+  { value: "lastSeenAt:desc", label: "Last seen, most recent first" },
+  { value: "lastSeenAt:asc", label: "Last seen, least recent first" },
+  { value: "severity:desc", label: "Scanner severity, highest first" },
+  { value: "severity:asc", label: "Scanner severity, lowest first" },
+] as const;
+
+/** The sort control's value for a search, e.g. "firstSeenAt:desc". */
+export function findingSortOption(search: Pick<FindingSearchState, "sort" | "order">): string {
+  return `${search.sort || "firstSeenAt"}:${search.order || "desc"}`;
+}
+
+export function findingSortLabel(search: Pick<FindingSearchState, "sort" | "order">): string {
+  const value = findingSortOption(search);
+  return FINDING_SORT_OPTIONS.find(option => option.value === value)?.label ?? FINDING_SORT_OPTIONS[0].label;
+}
+
+/** Change the order; a cursor belongs to one order, so paging restarts. Unknown values keep the URL. */
+export function updateFindingSort(input: SearchInput, option: string): string {
+  const current = readFindingSearch(input);
+  const [sort = "", order = "", ...rest] = option.split(":");
+  const known = rest.length === 0 && FINDING_SORT_OPTIONS.some(item => item.value === option);
+  const next = known ? sortValue(sort, order) : { sort: current.sort, order: current.order };
+  return findingSearchParams({ ...current, ...next, cursor: null }, { includeCursor: false }).toString();
+}
+
+/** How many Findings match the filters, or null when the API could not count them. */
+export function findingPageRange(total: number | null | undefined, shown: number): string | null {
+  if (typeof total !== "number" || !Number.isSafeInteger(total) || total < 0) return null;
+  return `${total} ${total === 1 ? "finding matches" : "findings match"}${shown > 0 ? ` · ${shown} on this page` : ""}`;
 }
 
 export function pageParams(limit: number, cursor: string | null): URLSearchParams {
@@ -261,15 +353,8 @@ export function safeExternalHref(value: string | null | undefined): string | nul
   }
 }
 
-export function formatTimestamp(value: string | null | undefined): string {
-  if (!value) return "—";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "Unknown time";
-  return new Intl.DateTimeFormat(undefined, {
-    dateStyle: "medium",
-    timeStyle: "short",
-  }).format(date);
-}
+/** Shared UTC display for instants; see lib/time.ts. */
+export { formatTimestamp } from "./time.ts";
 
 export function humanize(value: string | null | undefined): string {
   if (!value) return "Unknown";

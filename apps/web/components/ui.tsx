@@ -210,12 +210,18 @@ export function AsyncState({
   error,
   empty = false,
   emptyMessage = "No records match the current view.",
+  emptyTitle,
+  emptyAction,
   onRetry,
 }: {
   loading: boolean;
   error: ApiError | null;
   empty?: boolean;
   emptyMessage?: string;
+  /** Optional heading for a first-use empty state that explains the page. */
+  emptyTitle?: string;
+  /** Optional next step (links) shown below the empty message. */
+  emptyAction?: ReactNode;
   onRetry?: () => void;
 }) {
   const errorTitleId = useId();
@@ -256,7 +262,9 @@ export function AsyncState({
     return (
       <div className="empty-state" role="status">
         <span className="empty-state__anchor" aria-hidden="true" />
+        {emptyTitle ? <h3 className="empty-state__title">{emptyTitle}</h3> : null}
         <p>{emptyMessage}</p>
+        {emptyAction ? <div className="empty-state__actions">{emptyAction}</div> : null}
       </div>
     );
   }
@@ -268,20 +276,29 @@ export function Pagination({
   nextCursor,
   onNext,
   onReset,
+  onPrevious,
   loading = false,
 }: {
   nextCursor: string | null;
   onNext: () => void;
   onReset?: () => void;
+  /** Shown when the list can page backwards from the current page. */
+  onPrevious?: () => void;
   loading?: boolean;
 }) {
-  if (!nextCursor && !onReset) return null;
+  if (!nextCursor && !onReset && !onPrevious) return null;
 
   return (
     <nav className="pagination" aria-label="Pagination">
       {onReset ? (
         <button className="button button--quiet" type="button" onClick={onReset} disabled={loading}>
           First page
+        </button>
+      ) : null}
+      {onPrevious ? (
+        <button className="button button--quiet" type="button" onClick={onPrevious} disabled={loading}>
+          <span aria-hidden="true">← </span>
+          Previous page
         </button>
       ) : null}
       {nextCursor ? (

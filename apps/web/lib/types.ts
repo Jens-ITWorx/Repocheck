@@ -3,6 +3,12 @@ export interface Page<T> {
   nextCursor: string | null;
 }
 
+/** The Findings list adds a backward cursor and the filtered total (null when uncountable). */
+export interface FindingPage<T> extends Page<T> {
+  previousCursor?: string | null;
+  total?: number | null;
+}
+
 /** The identity endpoint intentionally returns snake_case fields. */
 export interface ActorDTO {
   actor_type: string;
@@ -140,6 +146,10 @@ export interface FindingExportFiltersDTO {
   assignee: string | null;
   overdue: boolean;
   exception: string | null;
+  q?: string;
+  fixAvailable?: boolean;
+  kev?: boolean;
+  minAgeDays?: number;
 }
 
 export interface FindingExportDTO {

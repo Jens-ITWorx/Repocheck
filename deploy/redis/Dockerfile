@@ -8,7 +8,7 @@ FROM alpine:3.23@sha256:ff7f0c727dd796aa36787bfcd9a64bf35a6ce72a73451b3359fde849
 # The Redis binaries use musl, libssl.so.3, and libcrypto.so.3.
 RUN set -eux; \
     apk add --no-cache --upgrade \
-      busybox=1.37.0-r31 busybox-binsh=1.37.0-r31 ssl_client=1.37.0-r31 \
+      busybox=1.37.0-r34 busybox-binsh=1.37.0-r34 ssl_client=1.37.0-r34 \
       libssl3=3.5.10-r0 libcrypto3=3.5.10-r0 zlib=1.4-r0; \
     addgroup -g 10001 redis; \
     adduser -D -H -u 10001 -G redis -s /sbin/nologin redis; \

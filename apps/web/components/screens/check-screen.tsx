@@ -62,7 +62,7 @@ export function CheckScreen({ checkId, offset }: { checkId: string; offset: numb
 
   return <div className="workspace-page">
     <PageHeader eyebrow="Pull request check" title={data ? `${data.pullRequest.fullName} #${data.pullRequest.number}` : "Pull request check"}
-      description="The vulnweave/policy status for one exact head commit and merge base."
+      description="The Repocheck policy status (Gitea context vulnweave/policy) for one exact head commit and merge base."
       actions={<>
         {data && <Link className="button button--quiet" href={checksHref(offset, `/checks/pull-requests/${data.pullRequest.pullRequestId}`)} prefetch={false}>Pull request history</Link>}
         <Link className="button button--quiet" href={checksHref(offset)}>Back to pull requests</Link>

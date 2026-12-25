@@ -148,3 +148,14 @@ export function freshnessDescription(row: PostureProjectDTO, staleAfterDays: num
   if (row.freshness === 'stale') return `Last completed scan is older than ${staleAfterDays} days`;
   return 'Scanned recently';
 }
+
+const RISK_MIX_ORDER: readonly { band: RiskBand; label: string }[] = [
+  { band: 'immediate', label: 'Immediate' }, { band: 'severe', label: 'Severe' }, { band: 'high', label: 'High' },
+  { band: 'moderate', label: 'Moderate' }, { band: 'low', label: 'Low' }, { band: 'not_evaluated', label: 'Not evaluated' },
+];
+
+/** Text form of a project's risk mix, most urgent first, so the bar never carries meaning by colour alone. */
+export function riskMixText(byRiskBand: Record<RiskBand, number>): string {
+  return RISK_MIX_ORDER.filter(({ band }) => byRiskBand[band] > 0)
+    .map(({ band, label }) => `${byRiskBand[band]} ${label}`).join(' · ');
+}

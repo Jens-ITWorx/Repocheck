@@ -7,7 +7,7 @@ proof uses only retained context and feed records, never current provider state.
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Sequence
-from datetime import datetime, timedelta
+from datetime import datetime
 from decimal import Decimal
 from typing import cast
 
@@ -20,6 +20,8 @@ from repocheck_api.intelligence.core import (
     canonical_cve,
 )
 from repocheck_api.intelligence.service import (
+    MAX_CHECK_AGE,
+    MAX_SOURCE_AGE,
     PROVIDERS,
     _bind_record,
     _bound_feed,
@@ -96,6 +98,14 @@ def _cve(finding: Finding) -> str | None:
 def _factors(context: RiskContextV1) -> dict[str, object]:
     data = context.as_dict()
     return {key: data[key] for key in sorted(_FACTOR_KEYS)}
+
+
+def _facts(providers: Iterable[dict[str, object]]) -> list[dict[str, object]]:
+    """Provider descriptors without the time of the check that confirmed them."""
+    return [
+        {key: value for key, value in item.items() if key != "lastSuccessfulRefreshAt"}
+        for item in providers
+    ]
 
 
 def _timestamp(value: object) -> datetime:
@@ -421,8 +431,8 @@ def _verify_version(
         if status not in ("fresh", "stale_retained"):
             raise RiskIntegrityError()
         if status == "fresh" and (
-            created - source_time > timedelta(hours=48)
-            or created - success > timedelta(hours=48)
+            created - source_time > MAX_SOURCE_AGE[provider]
+            or created - success > MAX_CHECK_AGE
         ):
             raise RiskIntegrityError()
         if (
@@ -558,6 +568,10 @@ def apply_finding_intelligence_context(
                 providers.append(descriptor)
         if not any_fresh:
             return None
+        retained = list(prior_descriptors.values())
+        if _facts(providers) == _facts(retained):
+            # A later check that confirms the same snapshots is no new risk input.
+            providers = retained
         base = (
             prior.source_digest
             if prior_sources is None

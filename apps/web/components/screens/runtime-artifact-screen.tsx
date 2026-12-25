@@ -302,8 +302,8 @@ function ArtifactProof({ source, pinnedComponent, pinnedArtifact, pinnedSbom: li
       <div><dt>Snapshot ID</dt><dd><code className="code">{source.snapshotId}</code></dd></div>
       <div><dt>Inventory manifest SHA-256</dt><dd><code className="code">{source.sourceInventoryDigest}</code></dd></div>
       <div><dt>Observed configuration</dt><dd><code className="code">{source.configDigest}</code>{source.observedWorkloadCount} workload observations</dd></div>
-      <div><dt>Observed at (UTC)</dt><dd><time dateTime={source.observedAt}>{source.observedAt}</time></dd></div>
-      <div><dt>Received at (UTC)</dt><dd><time dateTime={source.receivedAt}>{source.receivedAt}</time></dd></div>
+      <div><dt>Observed at</dt><dd><time dateTime={source.observedAt} title={source.observedAt}>{formatTimestamp(source.observedAt)}</time></dd></div>
+      <div><dt>Received at</dt><dd><time dateTime={source.receivedAt} title={source.receivedAt}>{formatTimestamp(source.receivedAt)}</time></dd></div>
     </dl></section>
     <section className="section" aria-labelledby="artifact-proof-title">
       <h2 id="artifact-proof-title">Review the content proof</h2>

@@ -61,7 +61,7 @@ function isAllowedPath(path: string[]): boolean {
   );
   if (resource === 'scan-comparisons') return path.length === 1;
   if (resource === 'action-queue') return path.length === 1;
-  if (resource === 'posture') return path.length === 1;
+  if (resource === 'posture') return path.length === 1 || path.length === 2 && id === 'attention';
   if (resource === 'nexus') return path.length === 2 && (id === 'runtime' || id === 'captures') || path.length === 3 && id === 'runtime' && suffix === 'overview' || id === 'captures' && (path.length === 3 && (isUuid(suffix) || suffix === 'select' || suffix === 'diff') || path.length === 4 && isUuid(suffix) && path[3] === 'export');
   if (resource === 'lab') return path.length === 2 && ['challenges', 'runs', 'run-comparison', 'candidate-plans', 'execution-profiles', 'execution-qualifications'].includes(id)
     || path.length === 3 && ['challenges', 'runs', 'candidate-plans'].includes(id) && isUuid(suffix)

@@ -7,10 +7,13 @@ import {
   applyFindingFilters,
   clearFindingFilters,
   findingApiPath,
+  findingPageRange,
   findingQueueContext,
   findingQueueDetailPath,
   findingQueueReturnPath,
   findingSearchParams,
+  findingSortLabel,
+  findingSortOption,
   formatTimestamp,
   pageParams,
   readFindingResolutionProof,
@@ -19,6 +22,7 @@ import {
   updateFindingCursor,
   updateFindingFilter,
   updateFindingLimit,
+  updateFindingSort,
 } from "../lib/view-models.ts";
 
 test("resolution evidence comes from a distinct verification scan on this finding's resolved event", () => {
@@ -84,6 +88,12 @@ test("Finding Explorer search preserves supported conjunctive filters and bounds
     assignee: "",
     overdue: "",
     exception: "",
+    q: "",
+    fixAvailable: "",
+    kev: "",
+    minAgeDays: "",
+    sort: "",
+    order: "",
     limit: 250,
     cursor: "opaque",
   });
@@ -174,4 +184,62 @@ test("timestamp formatting handles missing and malformed values", () => {
   assert.equal(formatTimestamp(null), "—");
   assert.equal(formatTimestamp("not-a-date"), "Unknown time");
   assert.match(formatTimestamp("2026-10-02T12:00:00Z"), /2026/);
+});
+
+test("search text, fix, KEV and age filters round-trip and reach the API", () => {
+  const state = readFindingSearch("?q=%20CVE-2026-1234%20&fixAvailable=true&kev=false&minAgeDays=30&limit=25");
+  assert.deepEqual([state.q, state.fixAvailable, state.kev, state.minAgeDays], ["CVE-2026-1234", "true", "false", "30"]);
+  assert.equal(
+    findingApiPath(state),
+    "/api/v1/findings?q=CVE-2026-1234&fixAvailable=true&kev=false&minAgeDays=30&limit=25",
+  );
+  // Values the API would refuse are dropped instead of forwarded.
+  const junk = readFindingSearch(`?q=${"x".repeat(129)}&fixAvailable=yes&kev=1&minAgeDays=0`);
+  assert.deepEqual([junk.q, junk.fixAvailable, junk.kev, junk.minAgeDays], ["", "", "", ""]);
+  assert.equal(readFindingSearch("?q=bell%07").q, "");
+  assert.equal(readFindingSearch("?q=zero%E2%80%8Bwidth").q, "");
+  for (const age of ["3651", "030", "-1", "1.5", "abc"]) assert.equal(readFindingSearch(`?minAgeDays=${age}`).minAgeDays, "", age);
+  assert.equal(readFindingSearch("?minAgeDays=3650").minAgeDays, "3650");
+  // Search characters stay literal and encoded.
+  assert.equal(findingApiPath(readFindingSearch("?q=100%25_%26x")), "/api/v1/findings?q=100%25_%26x&limit=50");
+  assert.equal(
+    applyFindingFilters("?q=old&kev=true&cursor=next&limit=20", { q: "left-pad", minAgeDays: "7" }),
+    "q=left-pad&kev=true&minAgeDays=7&limit=20",
+  );
+});
+
+test("sorting is allow-listed, keeps default URLs and resets the cursor", () => {
+  assert.equal(findingApiPath(readFindingSearch("?sort=firstSeenAt&order=desc")), "/api/v1/findings?limit=50");
+  const bySeverity = readFindingSearch("?sort=severity&order=asc&state=active&cursor=abc");
+  assert.equal(findingSortOption(bySeverity), "severity:asc");
+  assert.equal(findingSortLabel(bySeverity), "Scanner severity, lowest first");
+  assert.equal(findingApiPath(bySeverity), "/api/v1/findings?state=active&sort=severity&order=asc&limit=50&cursor=abc");
+  assert.equal(findingSortOption(readFindingSearch("?sort=risk&order=sideways")), "firstSeenAt:desc");
+  assert.equal(findingSortLabel(readFindingSearch("")), "First seen, newest first");
+  assert.equal(updateFindingSort("?state=active&cursor=abc&limit=25", "lastSeenAt:desc"), "state=active&sort=lastSeenAt&limit=25");
+  assert.equal(updateFindingSort("?sort=severity&cursor=abc", "firstSeenAt:asc"), "order=asc&limit=50");
+  assert.equal(updateFindingSort("?sort=severity&cursor=abc", "firstSeenAt:desc"), "limit=50");
+  // Unknown options never reach the URL.
+  assert.equal(updateFindingSort("?sort=lastSeenAt", "risk:desc"), "sort=lastSeenAt&limit=50");
+  assert.equal(updateFindingSort("?sort=lastSeenAt", "severity:desc:x"), "sort=lastSeenAt&limit=50");
+  // Clearing filters keeps the order, as it is not a filter.
+  assert.equal(clearFindingFilters("?q=x&kev=true&sort=severity&limit=15&cursor=n"), "sort=severity&limit=15");
+});
+
+test("a sorted, searched queue context survives the detail round trip", () => {
+  const cursor = `opaque.${"b".repeat(64)}`;
+  const search = readFindingSearch(`q=left%20pad&kev=true&minAgeDays=14&sort=lastSeenAt&order=asc&cursor=${cursor}`);
+  const link = new URL(findingQueueDetailPath("00000000-0000-4000-8000-000000000001", findingQueueContext(search)), "https://workspace.invalid");
+  const back = findingQueueReturnPath(link.searchParams);
+  assert.ok(back);
+  assert.deepEqual(readFindingSearch(back.slice("/findings".length)), search);
+});
+
+test("the result count reads the filtered total and hides an unknown one", () => {
+  assert.equal(findingPageRange(213, 50), "213 findings match · 50 on this page");
+  assert.equal(findingPageRange(1, 1), "1 finding matches · 1 on this page");
+  assert.equal(findingPageRange(0, 0), "0 findings match");
+  assert.equal(findingPageRange(null, 3), null);
+  assert.equal(findingPageRange(undefined, 3), null);
+  assert.equal(findingPageRange(-1, 3), null);
 });

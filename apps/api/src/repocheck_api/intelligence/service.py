@@ -31,7 +31,12 @@ from repocheck_api.models import (
 
 PROVIDERS = ("cisa-kev", "first-epss")
 _ERROR_CODE = "INTELLIGENCE_PROVIDER_UNAVAILABLE"
-_MAX_AGE = timedelta(hours=48)
+MAX_CHECK_AGE = timedelta(hours=48)
+# FIRST publishes every day. CISA publishes only when it adds a vulnerability:
+# since 2025 its newest addition was up to twelve days old. A recent successful
+# check, not a recent catalogue, shows that such a catalogue is still current.
+MAX_SOURCE_AGE = {"cisa-kev": timedelta(days=14), "first-epss": MAX_CHECK_AGE}
+DAILY = timedelta(days=1)
 
 
 def utc_now() -> datetime:
@@ -110,7 +115,7 @@ def source_is_fresh(
     snapshot: ThreatIntelSnapshot, feed: IntelFeed, now: datetime
 ) -> bool:
     return (
-        timedelta(0) <= now - feed.source_time <= _MAX_AGE
+        timedelta(0) <= now - feed.source_time <= MAX_SOURCE_AGE[feed.provider]
         and _time(snapshot.fetched_at, stored=True) <= now
     )
 
@@ -156,7 +161,12 @@ def _bind_record(row: ThreatIntelRecord, feed: IntelFeed) -> IntelFeed:
 
 
 def store_feed(
-    session: Session, *, organisation_id: str, feed: IntelFeed, fetched_at: datetime
+    session: Session,
+    *,
+    organisation_id: str,
+    feed: IntelFeed,
+    fetched_at: datetime,
+    next_check: timedelta = DAILY,
 ) -> ThreatIntelSnapshot:
     """Retain an accepted feed atomically; replay changes only scheduling state."""
     fetched_at = _time(fetched_at)
@@ -288,7 +298,7 @@ def store_feed(
         ):
             state.last_attempt_at = fetched_at
             state.last_success_at = fetched_at
-            state.next_attempt_at = fetched_at + timedelta(days=1)
+            state.next_attempt_at = fetched_at + next_check
             state.consecutive_failures = 0
             state.last_error_code = None
         session.flush()
@@ -392,6 +402,7 @@ def finish_refresh(
     token: str,
     feed: IntelFeed | None,
     clock: Callable[[], datetime] = utc_now,
+    next_check: timedelta = DAILY,
 ) -> ThreatIntelSnapshot | Literal[True] | None:
     """Only an unexpired lease owner can publish a result or record failure.
 
@@ -421,6 +432,7 @@ def finish_refresh(
                 organisation_id=organisation_id,
                 feed=feed,
                 fetched_at=completed_at,
+                next_check=next_check,
             )
         else:
             record_failure(
@@ -505,7 +517,7 @@ def lookup_intelligence(
                 if (
                     source_is_fresh(snapshot, feed, now)
                     and success_age is not None
-                    and timedelta(0) <= success_age <= _MAX_AGE
+                    and timedelta(0) <= success_age <= MAX_CHECK_AGE
                 )
                 else "stale"
             )

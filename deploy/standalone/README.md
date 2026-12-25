@@ -4,7 +4,8 @@
 
 The standalone source poller processes the first-parent commits of one approved
 branch in order. It updates verified inventory, issues a repository-scoped
-Trivy run, and advances its cursor only after the worker completes the scan.
+Trivy run, and advances its cursor after the worker completes the scan or after
+the commit is [recorded as failed](#daily-rescan-and-failed-commits).
 Assessment is limited to passive dependency observations. The poller has no
 Git write, merge, or deployment permission.
 
@@ -50,6 +51,39 @@ artifact digest is the SHA-256 of the installed scanner binary.
 /bin/bash -p "$root/source-db-refresh.sh" "$root"
 ```
 
+### Daily rescan and failed commits
+
+New advisories also apply to code that did not change. When the branch has no
+new commits and its last completed scan is 24 hours old, the poller issues a new
+run for the same branch head. A commit that arrives during that scan is scanned
+right after it. A journal without a scan time, such as one from an earlier
+release, is due at once.
+
+A commit gets three scan attempts. After the third, or after a terminal worker
+failure, the poller records the commit, the cause and the time under `failure`
+in `status.json` and under `failed` in the journal, and continues with the next
+commit. Every scan covers the whole tree, so the next completed scan also covers
+the changes of the failed commit. A failed branch head is tried again every six
+hours. `failure` is cleared by the next completed scan; `failed` keeps the last
+50 commits that have no completed scan since. Integrity errors, such as a
+rewritten branch or a head moved by another verifier, still stop the poller.
+
+`--health` reads `status.json` without taking the lock. It prints one line and
+exits with status 1 in these cases:
+
+- no tick has finished for two hours, for example because `PAUSED` was left
+  behind, the scheduler entry is gone or the host is short of memory;
+- the most recent scan failed;
+- every tick has failed for 30 minutes;
+- the last completed scan is older than 36 hours.
+
+```sh
+/usr/bin/python3 -IB "$root/standalone_source_poll.py" "$root" --health
+```
+
+Call it from the scheduled [health check](#operator-alerts), not from the
+poller's own schedule: a poller that no longer runs cannot report itself.
+
 ### Pull request evidence
 
 The same poller can produce the scans that
@@ -70,7 +104,7 @@ tracked branch roll-up. The configured branch head never moves to a pull
 request commit. The Collector needs no additional scope or Gitea token.
 
 The poller only considers pull requests when the branch backlog is drained and
-no branch scan is pending. It then reads the oldest 20 waiting checks of the
+no branch scan or daily rescan is pending or due. It then reads the oldest 20 waiting checks of the
 bound repository from `GET /api/v2/repositories/{id}/pull-request-scan-targets`.
 That route requires `scan-runs:write` and the inventory verifier grant for the
 repository. For each check, it scans the head commit first and then the merge base.
@@ -96,8 +130,7 @@ request number, role (`head` or `baseline`) and commit of pull request scans.
 The journal and any pending report are written before submitting the receipt
 and upload. A restart consults issuer-scoped scan status and resumes the same
 run or replays the same upload. Uncertain issuance waits out the lease before
-retry. A terminal worker failure leaves the cursor on the previous commit for
-investigation. Check `status.json` for the latest completed scan and evidence
+retry. Check `status.json` for the latest completed scan and evidence
 IDs. For a live recovery rehearsal, create `PAUSED`, acquire the producer lock
 to confirm the current tick has ended, and push test commits. Remove `PAUSED`
 and verify the scheduler drains the commits in order and preserves completed
@@ -134,7 +167,10 @@ build and scan the exact images and retain their IDs, SBOMs and scan reports.
 Build the six repository recipes with `bash scripts/standalone_build.sh FULL_GIT_COMMIT`.
 The builder exports only the selected Git tree, labels each Linux image with
 its commit and tree, and prints the six image entries for the private
-[environment file](stack.env.example) after the complete build.
+[environment file](stack.env.example) after the complete build. API and worker
+are built without cache, because they take their Alpine fixes from an unpinned
+`apk upgrade`. The other images pin exact package versions. Alpine removes
+superseded versions, so a build that cannot install a pin needs that pin raised.
 
 | Image | Dockerfile | Build context |
 |---|---|---|
@@ -268,6 +304,46 @@ Collector inventory and scoped MCP by setting the corresponding switches.
 Use [Collector acceptance](../../docs/collector-protocol.md) and
 [MCP acceptance](../../docs/agent-mcp.md) with scoped identities.
 
+## Threat intelligence
+
+Without threat intelligence a Finding scores at most 35: known exploitation (CISA
+KEV) and exploit probability (FIRST EPSS) stay unknown. Enabling it takes three
+deliberate steps:
+
+1. Give the worker an outbound network with a private override (mode `0600`),
+   for example `/etc/repocheck/feeds.json`:
+
+   ```json
+   {
+     "services": {"worker": {"networks": ["feed_egress"]}},
+     "networks": {"feed_egress": {}}
+   }
+   ```
+
+2. Set `REPOCHECK_INTELLIGENCE_REFRESH=true` in the environment file, then run
+   `check` and `up` with `--override /etc/repocheck/feeds.json` after the
+   existing overrides. The command refuses the switch without an outbound worker
+   network. Keep the override in every later command.
+3. Sign in as administrator and enable both feeds in Settings → Intelligence.
+   Leave the EPSS selection empty to follow the active CVE findings.
+
+The worker then downloads the KEV catalogue from `www.cisa.gov` once a day and
+looks up CVE identifiers at `api.first.org`, at most once an hour. FIRST sees the
+CVE identifiers and your address. The worker updates scores in small batches
+after a successful refresh; Settings → Intelligence shows the last success and
+error.
+
+The override opens general outbound access for the worker, including your LAN: a
+Docker network cannot be limited to two host names. Use the host firewall if you
+need that limit. PostgreSQL, MinIO and Redis stay on the internal network.
+
+To undo it, disable the feeds, set the switch to `false` and remove the override.
+Retained scores and snapshots stay. Before rolling back to a release from before
+this section, disable EPSS or give it a fixed selection: that release reports an
+empty enabled selection as invalid. It also accepts KEV catalogues of at most 48
+hours old, so Findings that were scored with an older catalogue fail their
+integrity check there until you return to this release.
+
 ## Release retention
 
 Each staged release directory holds a source checkout, an image tarball and
@@ -304,6 +380,17 @@ the same names for the health check (every five minutes), the daily backup
 and the weekly restore test so that each has its own state. A failed
 delivery exits with status 3 and keeps the previous state, so the next run
 retries. Subscribe with a separate read-only ntfy user.
+
+If the source poller is installed, let the health check report it under its own
+name. `$poller` is the poller's state directory:
+
+```sh
+if problem=$(timeout 20 /usr/bin/python3 -IB "$poller/standalone_source_poll.py" "$poller" --health); then
+  alert.sh source-poller ok
+else
+  alert.sh source-poller fail "${problem:-The source poller health check did not run.}"
+fi
+```
 
 ## Hide or restore projects in the active portfolio
 

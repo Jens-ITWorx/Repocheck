@@ -1,7 +1,7 @@
 // One navigation model for the sidebar, the command palette and page context.
 export type IconName =
   | 'overview' | 'nexus' | 'findings' | 'actions' | 'projects' | 'scans' | 'assessments' | 'sboms'
-  | 'policies' | 'checks' | 'releases' | 'passports' | 'runtime' | 'provenance' | 'lessons' | 'agents' | 'lab' | 'settings' | 'audit';
+  | 'policies' | 'checks' | 'releases' | 'passports' | 'runtime' | 'provenance' | 'lessons' | 'agents' | 'lab' | 'settings' | 'audit' | 'help';
 
 export interface NavItem {
   href: string;
@@ -26,6 +26,7 @@ export const NAVIGATION: readonly NavGroup[] = [
       { href: '/projects', label: 'Projects', key: 'projects', description: 'Projects, repositories and their posture', keywords: ['repositories', 'portfolio'] },
       { href: '/findings', label: 'Findings', key: 'findings', description: 'Filter, triage and export canonical findings', keywords: ['vulnerabilities', 'cve', 'secrets', 'misconfiguration'] },
       { href: '/actions', label: 'Action queue', key: 'actions', description: 'Work ordered by SLA, risk and ownership', keywords: ['sla', 'due', 'overdue', 'triage'] },
+      { href: '/help', label: 'Help & glossary', key: 'help', description: 'Getting started, risk bands and terminology', keywords: ['onboarding', 'getting started', 'glossary', 'terms', 'risk band', 'severity', 'documentation'] },
     ],
   },
   {

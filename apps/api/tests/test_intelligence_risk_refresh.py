@@ -3,13 +3,15 @@
 from __future__ import annotations
 
 import copy
-from datetime import timedelta
+from datetime import datetime, timedelta
 from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
 from repocheck_api.db import Base, build_engine, build_session_factory
 from repocheck_api.identity.auth import Actor
+from repocheck_api.intelligence import management, refresh
+from repocheck_api.intelligence.core import IntelFeed, IntelRecord
 from repocheck_api.intelligence.management import update_configuration
 from repocheck_api.intelligence.management_schemas import ConfigurationRequest
 from repocheck_api.models import (
@@ -41,7 +43,7 @@ def database(tmp_path, monkeypatch):
         engine.dispose()
 
 
-def enable(session, org, *, provider="first-epss", enabled=True):
+def enable(session, org, *, provider="first-epss", enabled=True, cves=(CVE,)):
     user = User(
         id=str(uuid4()),
         external_subject="risk-refresh-test:" + uuid4().hex,
@@ -64,7 +66,7 @@ def enable(session, org, *, provider="first-epss", enabled=True):
             schemaVersion="intelligence-configuration-request-v1",
             expectedRevision=0,
             enabled=enabled,
-            requestedCves=[CVE] if provider == "first-epss" else [],
+            requestedCves=list(cves) if provider == "first-epss" else [],
         ),
         "risk-refresh-test-config",
     )
@@ -319,3 +321,45 @@ def test_database_failure_returns_fixed_metadata_without_diagnostics():
         and result.considered == result.updated == result.failed == 0
     )
     assert "PRIVATE" not in repr(result)
+
+
+def test_enabled_feeds_lift_a_critical_finding_from_moderate_to_severe(
+    database, monkeypatch
+):
+    with database() as session, session.begin():
+        org, finding = subject(session)
+        evaluate_findings(session, organisation_id=org, finding_ids=[finding])
+        before = risk(session, org, finding)
+        enable(session, org, provider="cisa-kev")
+        enable(session, org, cves=[])
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return NOW
+
+    monkeypatch.setattr(management, "datetime", Clock)
+    monkeypatch.setattr(refresh, "datetime", Clock)
+
+    def provider_feed(provider, *, requested_cves, fetched_at):
+        kev = provider == "cisa-kev"
+        assert requested_cves == (() if kev else (CVE,))
+        record = IntelRecord(CVE, True) if kev else IntelRecord(CVE, None, "0.9", "1")
+        return IntelFeed(
+            provider, fetched_at, "v1", "a" * 64, (record,), requested_cves
+        )
+
+    for _ in range(2):
+        assert (
+            management.refresh_due(
+                database,
+                Settings(intelligence_refresh_enabled=True),
+                fetcher=provider_feed,
+            ).status
+            == "updated"
+        )
+    assert run(database).updated == 1
+    with database() as session:
+        after = risk(session, org, finding)
+    assert (before["score"], before["band"]) == (35, "moderate")
+    assert (after["score"], after["band"]) == (75, "severe")

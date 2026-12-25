@@ -10,14 +10,18 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Literal, Protocol
 
 from sqlalchemy.orm import Session, sessionmaker
 
 from repocheck_api.intelligence.core import IntelFeed, IntelligenceError, canonical_cve
 from repocheck_api.intelligence.providers import fetch_feed
-from repocheck_api.intelligence.service import claim_refresh, finish_refresh
+from repocheck_api.intelligence.service import (
+    DAILY,
+    claim_refresh,
+    finish_refresh,
+)
 from repocheck_api.models import ThreatIntelSnapshot
 
 
@@ -50,6 +54,7 @@ def refresh_provider(
     fetcher: FeedFetcher = fetch_feed,
     clock: Callable[[], datetime] = _now,
     guard: Callable[[Session], bool] | None = None,
+    next_check: timedelta = DAILY,
 ) -> RefreshResult:
     """Refresh one configured tenant/provider without holding DB locks over HTTP.
 
@@ -92,6 +97,7 @@ def refresh_provider(
                 token=token,
                 clock=clock,
                 feed=feed,
+                next_check=next_check,
             )
             if not isinstance(snapshot, ThreatIntelSnapshot):
                 return RefreshResult("superseded")

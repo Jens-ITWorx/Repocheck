@@ -561,9 +561,10 @@ Only a human administrator may change configuration with
 accepted edit increments the revision and returns the same management envelope;
 stale edits return `INTELLIGENCE_CONFIGURATION_CONFLICT` (409). Requests are
 bounded to 8192 bytes and reject duplicate/unknown fields. KEV requires an empty
-selection. Enabled EPSS requires 1–100 sorted unique canonical CVE identifiers
-within the 2000-character joined bound. It sends those identifiers to FIRST;
-clients cannot supply a URL, provider credential, result or source facts.
+selection. EPSS accepts 0–100 sorted unique canonical CVE identifiers within the
+2000-character joined bound. Enabled EPSS with an empty selection follows the
+active CVE findings of the organisation. It sends the looked-up identifiers to
+FIRST; clients cannot supply a URL, provider credential, result or source facts.
 
 The deployment switch defaults off. Demo organisations cannot enable or execute
 live feeds. Saving configuration and reading these endpoints never fetches data.

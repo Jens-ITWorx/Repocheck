@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 
 import type { FindingDTO, Page, ProjectDTO, ProjectSummaryDTO, RepositoryDTO, ScanDTO } from "../../lib/types";
 import { readPostureWindow } from "../../lib/posture";
+import { scanNameLookup, scanRowLabel } from "../../lib/scan-labels";
 import { canRegisterInventory } from "../../lib/inventory-registration";
 import { humanAccessProjectHref } from "../../lib/human-access";
 import { useApiQuery, useConnection } from "../connection-provider";
@@ -16,6 +17,7 @@ import { MiniUniverse } from "./overview-cockpit";
 import { CreateRepositoryForm } from "./inventory-registration-forms";
 import { RepositoryAdminControls } from "./repository-admin-controls";
 import { RepositoryWatches } from "./repository-watches";
+import { RiskBandHelp } from "../getting-started";
 
 export function ProjectScreen({ projectId }: { projectId: string }) {
   const { connection } = useConnection();
@@ -129,6 +131,7 @@ export function ProjectScreen({ projectId }: { projectId: string }) {
 
           <section className="section" aria-labelledby="project-priority-title">
             <div className="section-heading"><h2 id="project-priority-title">Top actionable findings</h2><Link href={`/findings?projectId=${encodeURIComponent(projectId)}&state=active`}>Browse active findings</Link></div>
+            {summary.data.topActionableFindings.length > 0 && <RiskBandHelp />}
             {summary.data.topActionableFindings.length === 0 ? <p className="empty-state">No active actionable findings appear in this project summary.</p> : (
               <div className="table-wrap"><table className="data-table project-summary-table">
                 <caption className="muted">Current canonical findings ordered by current risk, with unevaluated items retained</caption>
@@ -154,7 +157,7 @@ export function ProjectScreen({ projectId }: { projectId: string }) {
         <section className="section" aria-labelledby="repositories-title">
           <div className="section-heading"><h2 id="repositories-title">Repository inventory</h2></div>
           {project.data?.projectId === projectId && <CreateRepositoryForm projectId={projectId} projectOrganisationId={project.data.organisationId} onCreated={refreshRepositoryList} onRefresh={refreshRepositoryList} />}
-          <AsyncState loading={repositories.loading} error={repositories.error} empty={repositories.data?.items.length === 0} emptyMessage="No repositories are registered for this project." onRetry={repositories.reload} />
+          <AsyncState loading={repositories.loading} error={repositories.error} empty={repositories.data?.items.length === 0} emptyMessage="No repositories are registered for this project. Scans and findings belong to a repository, so register one before sending scan evidence." onRetry={repositories.reload} />
           {repositories.data && repositories.data.items.length > 0 && (
             <ul className="project-repositories" aria-label="Repositories" role="list">
               {repositories.data.items.map((repository) => {
@@ -188,19 +191,20 @@ export function ProjectScreen({ projectId }: { projectId: string }) {
 
         <section className="section" aria-labelledby="scans-title">
           <div className="section-heading"><h2 id="scans-title">Scan history</h2><Link href={`/scans?projectId=${encodeURIComponent(projectId)}`}>All project scans</Link></div>
-          <AsyncState loading={scans.loading} error={scans.error} empty={scans.data?.items.length === 0} emptyMessage="No scans are linked to this project." onRetry={scans.reload} />
+          <AsyncState loading={scans.loading} error={scans.error} empty={scans.data?.items.length === 0} emptyMessage="No scans are linked to this project yet. Scans arrive from CI or the source poller through the scan ingest API, or from a Collector." emptyAction={<Link href="/help#getting-started">How to send a first scan</Link>} onRetry={scans.reload} />
           {scans.data && scans.data.items.length > 0 && (
             <div className="table-wrap"><table className="data-table record-table" role="table">
               <caption className="muted">First 8 project scan records</caption>
               <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Scan</th><th scope="col" role="columnheader">Status</th><th scope="col" role="columnheader">Created</th><th scope="col" role="columnheader">Links</th></tr></thead>
-              <tbody role="rowgroup">{scans.data.items.map((scan) => (
+              <tbody role="rowgroup">{scans.data.items.map((scan) => { const label = scanRowLabel(scan, scanNameLookup([], repositories.data?.items)); return (
                 <tr key={scan.scanId} role="row">
-                  <th scope="row" role="rowheader"><Link href={`/scans/${scan.scanId}`}><ShortId value={scan.scanId} /></Link></th>
+                  <th scope="row" role="rowheader"><Link href={`/scans/${scan.scanId}`} className="scan-row__title">{label.title}</Link>
+                    <div className="muted scan-row__meta">{label.scanner} · scan <ShortId value={scan.scanId} /></div></th>
                   <td role="cell" className="record-table__status"><StateBadge state={scan.state} />{scan.stage && <span className="muted"> · {humanize(scan.stage)}</span>}</td>
-                  <td role="cell" className="record-table__date"><time dateTime={scan.createdAt}>{formatTimestamp(scan.createdAt)}</time></td>
-                  <td role="cell" className="record-table__actions"><div className="inline-links"><Link href={`/evidence/${scan.evidenceId}`}>Evidence</Link><Link href={`/findings?scanId=${encodeURIComponent(scan.scanId)}`}>Observed Findings</Link></div></td>
+                  <td role="cell" className="record-table__date"><time dateTime={scan.createdAt} title={scan.createdAt}>{formatTimestamp(scan.createdAt)}</time></td>
+                  <td role="cell" className="record-table__actions"><div className="inline-links"><Link href={`/evidence/${scan.evidenceId}`}>Evidence</Link><Link href={`/findings?scanId=${encodeURIComponent(scan.scanId)}`}>Findings in this scan</Link></div></td>
                 </tr>
-              ))}</tbody>
+              ); })}</tbody>
             </table></div>
           )}
           {scans.data && <Pagination nextCursor={scans.data.nextCursor} onNext={() => setSectionCursor("scanCursor", scans.data?.nextCursor ?? null)} onReset={scanCursor ? () => setSectionCursor("scanCursor", null) : undefined} loading={scans.loading} />}

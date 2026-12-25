@@ -14,7 +14,7 @@ const ORIGIN = 'http://web.local';
 
 test('navigation is grouped, complete and resolves nested routes', () => {
   assert.deepEqual(NAVIGATION.map((group) => group.label), [null, 'Inventory & scans', 'Release & policy', 'Agents & learning', 'Administration']);
-  assert.deepEqual(NAVIGATION[0].items.map((item) => item.key), ['overview', 'nexus', 'projects', 'findings', 'actions']);
+  assert.deepEqual(NAVIGATION[0].items.map((item) => item.key), ['overview', 'nexus', 'projects', 'findings', 'actions', 'help']);
   assert.equal(new Set(NAV_ITEMS.map((item) => item.href)).size, NAV_ITEMS.length);
   assert.ok(NAV_ITEMS.some((item) => item.href === '/provenance'), 'every workspace page is reachable');
   assert.equal(activeItem('/findings/abc')?.label, 'Findings');

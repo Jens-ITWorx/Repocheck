@@ -70,6 +70,20 @@ def test_scans_read_authorization_precedes_query_validation(client: TestClient) 
         "limit=01",
         "state=ACTIVE",
         "projectId=AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA",
+        "sort=risk",
+        "sort=firstSeenAt&sort=lastSeenAt",
+        "order=up",
+        "order=DESC",
+        "fixAvailable=yes",
+        "kev=1",
+        "minAgeDays=0",
+        "minAgeDays=030",
+        "minAgeDays=3651",
+        "minAgeDays=-1",
+        "q=",
+        "q=%20padded",
+        "q=bell%07",
+        "q=" + "a" * 129,
     ],
 )
 def test_findings_reject_unknown_duplicate_and_noncanonical_query_values(
@@ -151,8 +165,22 @@ def test_findings_list_maps_alias_filters_and_filters_unsafe_fields(
         assignee: str | None = None,
         overdue: bool = False,
         exception: str | None = None,
+        q: str | None = None,
+        fix_available: bool | None = None,
+        kev: bool | None = None,
+        min_age_days: int | None = None,
+        sort: str | None = None,
+        order: str | None = None,
     ) -> dict[str, object]:
         del session
+        captured.update(
+            q=q,
+            fix_available=fix_available,
+            kev=kev,
+            min_age_days=min_age_days,
+            sort=sort,
+            order=order,
+        )
         captured.update(
             work_status=work_status,
             assignee=assignee,
@@ -172,20 +200,35 @@ def test_findings_list_maps_alias_filters_and_filters_unsafe_fields(
             transition=transition,
             risk_band=risk_band,
         )
-        return {"items": [row], "nextCursor": "next-page-token"}
+        return {
+            "items": [row],
+            "nextCursor": "next-page-token",
+            "previousCursor": "previous-page-token",
+            "total": 7,
+        }
 
     monkeypatch.setattr(findings, "list_findings", fake_list_findings)
     response = client.get(
         "/api/v1/findings?limit=3&cursor=opaque-token&state=active&severity=high"
         f"&type=secret&projectId={project_id}&repositoryId={repository_id}"
         "&change=new&riskBand=severe&workStatus=triaged&assignee=unassigned"
-        "&overdue=true&exception=none",
+        "&overdue=true&exception=none&q=CVE-2026%25_1&fixAvailable=false&kev=true"
+        "&minAgeDays=30&sort=severity&order=asc",
         headers=ADMIN_HEADERS,
     )
 
     assert response.status_code == 200
     payload = response.json()
     assert payload["nextCursor"] == "next-page-token"
+    assert payload["previousCursor"] == "previous-page-token"
+    assert payload["total"] == 7
+    assert (captured["q"], captured["fix_available"], captured["kev"]) == (
+        "CVE-2026%_1",
+        False,
+        True,
+    )
+    assert captured["min_age_days"] == 30
+    assert (captured["sort"], captured["order"]) == ("severity", "asc")
     assert payload["items"][0]["currentRisk"]["status"] == "not_evaluated"
     assert payload["items"][0]["componentIdentity"] == "package:example/library"
     assert "secretValueHmacSha256" not in response.text
@@ -261,7 +304,14 @@ def test_openapi_uses_typed_browse_dtos_and_safe_error_models(
         "change",
         "riskBand",
         "scanId",
+        "q",
+        "fixAvailable",
+        "kev",
+        "minAgeDays",
+        "sort",
+        "order",
     } <= {parameter["name"] for parameter in operation["parameters"]}
+    assert {"previousCursor", "total", "nextCursor"} <= set(page_schema["properties"])
     assert {"authorization", "x-repocheck-user"} <= {
         parameter["name"] for parameter in operation["parameters"]
     }

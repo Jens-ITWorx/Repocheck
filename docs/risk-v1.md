@@ -22,6 +22,12 @@ The total is capped at 100. Bands are low (0–24), moderate (25–49), high
 contribute the highest applicable weight. EPSS is represented as exact decimal
 text, so floating-point rounding does not move values across thresholds.
 
+The reachable score depends on the available context. Severity and a fix alone
+give at most 35 (moderate). The intelligence feeds raise that to at most 75
+(severe). The remaining 25 points come from runtime exposure and asset
+criticality. Real Findings have no input route for those two factors yet, so the
+immediate band is currently reachable only in the synthetic demo.
+
 Initial scan completion uses current canonical Finding severity and reported
 fixed versions. Fix availability is a scanner-reported placeholder; it does not
 claim that a patch has been independently verified. KEV, EPSS, runtime exposure

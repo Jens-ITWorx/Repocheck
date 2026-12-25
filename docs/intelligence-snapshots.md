@@ -23,10 +23,17 @@ Catalog release time is the source time; a CVE's date-added value is not a feed
 refresh time. A retained listed CVE means known exploited. An absent entry stays
 unknown and never establishes safety.
 
-EPSS uses the [FIRST lookup API](https://api.first.org/epss/), with one explicit
-batch of at most 100 canonical CVEs and a comma-separated query under 2,000
-characters. Scores and percentiles are canonical exact decimal strings in
-`[0,1]`; omitted requested CVEs stay unknown. A truncated result is rejected.
+EPSS uses the [FIRST lookup API](https://api.first.org/epss/), with one batch of
+at most 100 canonical CVEs and a comma-separated query of at most 2,000
+characters. An administrator enters a fixed selection or leaves it empty. An
+empty selection follows the active CVE findings of that organisation: the worker
+sends at most one lookup an hour, and only when an active CVE was not looked up
+in the last day. The CVEs that waited longest go first, so an estate above 2,400
+active CVEs refreshes in turns instead of leaving the same CVEs out. A lookup
+also includes a CVE that FIRST scored before, when there is one, because an
+answer without any score counts as a provider failure. FIRST receives these CVE
+identifiers and the deployment's network address, nothing else. Scores and
+percentiles are canonical exact decimal strings in `[0,1]`; omitted requested CVEs stay unknown. A truncated result is rejected.
 The API version is retained as such, without claiming it identifies the EPSS
 model version. FIRST's [data guidance](https://www.first.org/epss/data) reserves
 the API for small lookups and points bulk synchronization to daily downloads.
@@ -48,8 +55,8 @@ not displace a newer CVE record. Partial EPSS batches cannot replace records for
 other CVEs. No timestamp-based inference changes Finding lifecycle.
 
 `threat_intel_provider_states` is a mutable scheduling projection, with a daily
-success cache, fixed failure code and exponential retry delay from 60 seconds
-to one day. Its 120-second refresh lease is claimed under the organisation lock;
+success cache (hourly while EPSS follows active findings), fixed failure code
+and exponential retry delay from 60 seconds to one day. Its 120-second refresh lease is claimed under the organisation lock;
 the trusted clock is sampled after acquiring that lock. Provider HTTP runs after
 the claim transaction commits. Completion checks the token and expiry after
 reacquiring the lock, so late workers cannot publish or penalize a newer owner.
@@ -82,9 +89,12 @@ facts. Reads never contact a provider, create records or recalculate risk.
 The response has `schemaVersion: intel-lookup-v1`, Finding/organisation identity,
 `cveId`, `asOf`, and two ordered provider entries. Each entry exposes its snapshot
 ID/digest, source/first-fetch/last-success timestamps, next attempt, fixed failure
-code, typed fact and `fresh`, `stale` or `missing` status. Freshness requires both
-source time and successful-check time to be within 48 hours of the read; recent
-fetching alone cannot rejuvenate old source data. Missing data is not a confirmed
+code, typed fact and `fresh`, `stale` or `missing` status. Freshness requires a
+successful check within 48 hours of the read and a source that is not too old:
+48 hours for EPSS, which FIRST publishes daily, and 14 days for KEV, which CISA
+publishes only when it adds a vulnerability (from January 2025 to December 2026
+the longest pause was 12 days). Recent fetching alone cannot rejuvenate older
+source data. Missing data is not a confirmed
 negative. Historical snapshot selection does not mix in the other provider's
 current facts. Responses use `Cache-Control: no-store`.
 

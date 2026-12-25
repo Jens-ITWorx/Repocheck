@@ -256,6 +256,28 @@ def test_source_and_check_freshness(intel_session, offset, expected):
     )
 
 
+@pytest.mark.parametrize(
+    "source_age,check_age,expected",
+    [
+        (timedelta(days=12), timedelta(hours=1), "fresh"),
+        (timedelta(days=14), timedelta(hours=48), "fresh"),
+        (timedelta(days=14, hours=1), timedelta(hours=1), "stale"),
+        (timedelta(days=5), timedelta(hours=49), "stale"),
+    ],
+)
+def test_kev_catalogue_stays_fresh_between_releases_while_checks_succeed(
+    intel_session, source_age, check_age, expected
+):
+    org = organisation(intel_session)
+    store_feed(
+        intel_session,
+        organisation_id=org,
+        feed=feed(provider="cisa-kev", source=NOW - source_age),
+        fetched_at=NOW - check_age,
+    )
+    assert lookup(intel_session, org)["cisa-kev"]["status"] == expected
+
+
 def test_empty_naive_future_invalid_feed_cannot_erase_history(intel_session):
     org = organisation(intel_session)
     snapshot = store_feed(

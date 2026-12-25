@@ -10,7 +10,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ValidationError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from repocheck_api.browse import comparison, findings, inventory, posture
+from repocheck_api.browse import attention, comparison, findings, inventory, posture
 from repocheck_api.browse.common import BrowseError, PageRequest
 from repocheck_api.browse.comparison_schemas import ScanComparisonResponse
 from repocheck_api.browse.schemas import (
@@ -20,6 +20,7 @@ from repocheck_api.browse.schemas import (
     FindingEvidencePageResponse,
     FindingExportResponse,
     FindingPageResponse,
+    OverviewAttentionResponse,
     ProjectPageResponse,
     ProjectResponse,
     ProjectSummaryResponse,
@@ -49,8 +50,14 @@ _FINDING_ENUMS: dict[str, frozenset[str]] = {
     ),
     "exception": frozenset({"effective", "none"}),
     "overdue": frozenset({"true"}),
+    "fixAvailable": frozenset({"true", "false"}),
+    "kev": frozenset({"true", "false"}),
+    "sort": frozenset(findings.SORT_KEYS),
+    "order": frozenset(findings.SORT_ORDERS),
 }
 _TRIAGE_FILTERS = ("workStatus", "assignee", "overdue", "exception")
+_FINDING_SEARCH_FILTERS = ("q", "fixAvailable", "kev", "minAgeDays")
+_MIN_AGE_RE = re.compile(r"[1-9][0-9]{0,3}\Z")
 _SCAN_STATES = frozenset({"accepted", "processing", "completed", "failed"})
 _LIMIT_RE = re.compile(r"[1-9][0-9]{0,2}\Z")
 _UUID_PATTERN = "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
@@ -84,7 +91,11 @@ def _request_id(request: Request) -> str:
 
 
 def _is_browse_path(path: str) -> bool:
-    if path in {"/api/v1/scan-comparisons", "/api/v1/posture"}:
+    if path in {
+        "/api/v1/scan-comparisons",
+        "/api/v1/posture",
+        "/api/v1/posture/attention",
+    }:
         return True
     if path in {"/api/v1/projects", "/api/v1/repositories", "/api/v1/scans"}:
         return True
@@ -196,6 +207,22 @@ def _require_findings_read(actor: Actor, request_id: str) -> None:
         )
 
 
+def _require_attention_read(actor: Actor, request_id: str) -> None:
+    """The overview combines Findings, scans and policy checks: services need all."""
+    allowed = (actor.actor_type == "user" and actor.role in _READ_ROLES) or (
+        actor.actor_type == "service"
+        and {"findings:read", "policy:read"}.issubset(actor.scopes)
+        and bool({"scans:read", "evidence:read"}.intersection(actor.scopes))
+    )
+    if not allowed:
+        raise BrowseApiError(
+            "BROWSE_ACCESS_DENIED",
+            _BROWSE_FORBIDDEN_MESSAGE,
+            status.HTTP_403_FORBIDDEN,
+            request_id,
+        )
+
+
 def _require_scans_read(actor: Actor, request_id: str) -> None:
     allowed = (actor.actor_type == "user" and actor.role in _READ_ROLES) or (
         actor.actor_type == "service"
@@ -296,6 +323,34 @@ def _triage_values(values: Mapping[str, str], request_id: str) -> dict[str, Any]
         "exception": _enum_value(
             values, "exception", _FINDING_ENUMS["exception"], request_id
         ),
+    }
+
+
+def _finding_search_values(
+    values: Mapping[str, str], request_id: str
+) -> dict[str, Any]:
+    """Parse the text search, fix, KEV and age filters; the service bounds ``q``."""
+
+    def flag(name: str) -> bool | None:
+        value = _enum_value(values, name, _FINDING_ENUMS[name], request_id)
+        return None if value is None else value == "true"
+
+    raw_age = values.get("minAgeDays")
+    min_age_days: int | None = None
+    if raw_age is not None:
+        if not _MIN_AGE_RE.fullmatch(raw_age):
+            raise _invalid_query(request_id)
+        min_age_days = int(raw_age)
+        if min_age_days > findings.MIN_AGE_DAYS_MAX:
+            raise _invalid_query(request_id)
+    query = values.get("q")
+    if query is not None and len(query) > findings.SEARCH_MAX_LENGTH:
+        raise _invalid_query(request_id)
+    return {
+        "q": query,
+        "fix_available": flag("fixAvailable"),
+        "kev": flag("kev"),
+        "min_age_days": min_age_days,
     }
 
 
@@ -412,6 +467,20 @@ def _query_parameters(*filters: str) -> list[dict[str, object]]:
                 "type": "string",
                 "maxLength": findings.TRANSITION_FILTER_MAX_LENGTH,
                 "description": "UTC day, event kind and assessment cutoff as YYYY-MM-DD/kind/assessedAt.",
+            }
+        elif name == "q":
+            schema = {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": findings.SEARCH_MAX_LENGTH,
+                "description": "Case-insensitive text in the rule or CVE id, component or title.",
+            }
+        elif name == "minAgeDays":
+            schema = {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": findings.MIN_AGE_DAYS_MAX,
+                "description": "First seen at least this many days ago.",
             }
         elif name == "scanState":
             schema = {"type": "string", "enum": sorted(_SCAN_STATES)}
@@ -545,6 +614,30 @@ def get_portfolio_posture(
         window_days=_window_days(values, request_id),
     )
     return _dto(SecurityPostureResponse, result, request_id)
+
+
+@router.get(
+    "/posture/attention",
+    response_model=OverviewAttentionResponse,
+    responses=_responses(),
+)
+def get_overview_attention(
+    request: Request,
+    response: Response,
+    actor: Actor = Depends(risk_actor),
+) -> OverviewAttentionResponse:
+    request_id = _request_id(request)
+    response.headers["X-Request-ID"] = request_id
+    _require_attention_read(actor, request_id)
+    values = _query_values(request, {"windowDays"}, request_id)
+    result = _call_service(
+        request,
+        actor,
+        request_id,
+        attention.get_overview_attention,
+        window_days=_window_days(values, request_id),
+    )
+    return _dto(OverviewAttentionResponse, result, request_id)
 
 
 @router.get(
@@ -731,6 +824,9 @@ def list_scans(
             "transition",
             "riskBand",
             *_TRIAGE_FILTERS,
+            *_FINDING_SEARCH_FILTERS,
+            "sort",
+            "order",
         )
     },
 )
@@ -755,6 +851,9 @@ def list_findings(
         "transition",
         "riskBand",
         *_TRIAGE_FILTERS,
+        *_FINDING_SEARCH_FILTERS,
+        "sort",
+        "order",
     }
     values = _query_values(request, allowed, request_id)
     result = _call_service(
@@ -777,6 +876,9 @@ def list_findings(
             values, "riskBand", _FINDING_ENUMS["riskBand"], request_id
         ),
         **_triage_values(values, request_id),
+        **_finding_search_values(values, request_id),
+        sort=_enum_value(values, "sort", _FINDING_ENUMS["sort"], request_id),
+        order=_enum_value(values, "order", _FINDING_ENUMS["order"], request_id),
     )
     return _dto(FindingPageResponse, result, request_id)
 
@@ -797,6 +899,7 @@ def list_findings(
             "transition",
             "riskBand",
             *_TRIAGE_FILTERS,
+            *_FINDING_SEARCH_FILTERS,
         )[2:]
     },
 )
@@ -822,6 +925,7 @@ def export_findings(
         "transition",
         "riskBand",
         *_TRIAGE_FILTERS,
+        *_FINDING_SEARCH_FILTERS,
     }
     values = _query_values(request, allowed, request_id)
     result = _call_service(
@@ -843,6 +947,7 @@ def export_findings(
             values, "riskBand", _FINDING_ENUMS["riskBand"], request_id
         ),
         **_triage_values(values, request_id),
+        **_finding_search_values(values, request_id),
     )
     return _dto(FindingExportResponse, result, request_id)
 

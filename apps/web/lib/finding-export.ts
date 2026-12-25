@@ -8,6 +8,14 @@ const KEYS = ['schemaVersion', 'organisationId', 'exportedAt', 'filters', 'order
   'truncated', 'truncationReason', 'items'];
 const FILTER_KEYS = ['state', 'severity', 'findingType', 'projectId', 'repositoryId', 'scanId', 'change', 'riskBand',
   'workStatus', 'assignee', 'overdue', 'exception'];
+// Echoed only when the export used them.
+const OPTIONAL_FILTERS: Record<string, (value: unknown) => boolean> = {
+  transition: (value) => typeof value === 'string' && findingTransitionDetails(value) !== null,
+  q: (value) => typeof value === 'string' && value.length > 0 && value.length <= 128,
+  fixAvailable: (value) => typeof value === 'boolean',
+  kev: (value) => typeof value === 'boolean',
+  minAgeDays: (value) => typeof value === 'number' && Number.isSafeInteger(value) && value >= 1 && value <= 3650,
+};
 
 export const EXPORT_COLUMNS = [
   'findingId', 'projectId', 'repositoryId', 'type', 'state', 'operationalState', 'scannerSeverity',
@@ -29,11 +37,13 @@ function count(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
 }
 
-/** Same filter set as the Explorer, without cursor or page size. */
+/** Same filter set as the Explorer, without cursor, page size or order (exports keep their fixed order). */
 export function findingExportApiPath(search: FindingSearchState, actorId?: string | null): string | null {
   const params = resolveViewer(findingSearchParams(search, { includeCursor: false }), actorId);
   if (!params) return null;
   params.delete('limit');
+  params.delete('sort');
+  params.delete('order');
   const query = params.toString();
   return query ? `/api/v1/findings/export?${query}` : '/api/v1/findings/export';
 }
@@ -52,11 +62,10 @@ export function readFindingExport(value: unknown, organisationId: string): Findi
     !(value.truncationReason === null || value.truncationReason === 'rows' || value.truncationReason === 'bytes') ||
     value.truncated !== (value.truncationReason !== null) ||
     !record(filters) ||
-    !exact(filters, Object.hasOwn(filters, 'transition') ? [...FILTER_KEYS, 'transition'] : FILTER_KEYS) ||
-    (Object.hasOwn(filters, 'transition') &&
-      (typeof filters.transition !== 'string' || !findingTransitionDetails(filters.transition))) ||
+    !exact(filters, [...FILTER_KEYS, ...Object.keys(OPTIONAL_FILTERS).filter((key) => Object.hasOwn(filters, key))]) ||
     !Object.entries(filters).every(([key, filter]) =>
-      key === 'overdue' ? typeof filter === 'boolean' : filter === null || typeof filter === 'string') ||
+      Object.hasOwn(OPTIONAL_FILTERS, key) ? OPTIONAL_FILTERS[key](filter)
+        : key === 'overdue' ? typeof filter === 'boolean' : filter === null || typeof filter === 'string') ||
     !Array.isArray(items) || items.length !== value.rowCount || value.rowCount > value.rowLimit ||
     !items.every((item) => record(item) && item.organisationId === organisationId && typeof item.findingId === 'string')
   ) {
@@ -88,12 +97,14 @@ export function findingExportCsv(exported: FindingExportDTO): string {
 
 export function findingExportFilename(exported: FindingExportDTO): string {
   const stamp = exported.exportedAt.slice(0, 19).replaceAll(':', '').replace('T', '-');
-  return `vulnweave-findings-${stamp}Z.csv`;
+  return `repocheck-findings-${stamp}Z.csv`;
 }
 
 /** Plain-language explanation of what the file contains and what it omits. */
 export function findingExportSummary(exported: FindingExportDTO): string {
-  const active = Object.entries(exported.filters).filter(([, value]) => value !== null && value !== false);
+  // "Not overdue" is the absence of that filter; fixAvailable/kev false are real filters.
+  const active = Object.entries(exported.filters).filter(([key, value]) =>
+    value !== null && !(key === 'overdue' && value === false));
   const scope = active.length === 0 ? 'no filters' : active.map(([key, value]) => `${key}=${value}`).join(', ');
   const rows = `${exported.rowCount} finding${exported.rowCount === 1 ? '' : 's'}`;
   const base = `${rows} as of ${exported.exportedAt} with ${scope}.`;

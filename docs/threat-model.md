@@ -198,7 +198,9 @@ Threats:
 - stale feed;
 - poisoned/incorrect data;
 - availability failure;
-- identifier mismatch.
+- identifier mismatch;
+- disclosure of the estate's CVE identifiers to a lookup provider;
+- outbound network access of the worker, which also parses untrusted reports.
 
 Controls:
 
@@ -207,7 +209,14 @@ Controls:
 - bounded parsing;
 - multiple sources where warranted;
 - missing data shown as unknown;
-- historical risk reproducibility.
+- historical risk reproducibility;
+- no feed and no worker egress until an operator and an administrator opt in.
+
+KEV is downloaded as a whole and discloses no finding. EPSS lookups disclose CVE
+identifiers, without organisation, repository or package names. The standalone
+worker reaches the internet only through an explicit operator override. Docker
+does not limit that network to the two provider hosts; an operator who needs that
+limit enforces it in the host firewall.
 
 The opt-in production caller uses fixed providers, an administrator-owned
 revisioned configuration and the existing durable lease/backoff. A configuration

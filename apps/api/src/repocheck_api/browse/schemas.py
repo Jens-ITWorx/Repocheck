@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 FindingType = Literal["vulnerability", "misconfiguration", "secret", "license"]
 FindingState = Literal["active", "resolved", "historical"]
@@ -282,6 +282,15 @@ class FindingExportFiltersResponse(BrowseDTO):
     assignee: str | None
     overdue: bool
     exception: Literal["effective", "none"] | None
+    # Added filters are echoed only when the export used them.
+    q: str | None = Field(default=None, exclude_if=lambda value: value is None)
+    fix_available: bool | None = Field(
+        default=None, alias="fixAvailable", exclude_if=lambda value: value is None
+    )
+    kev: bool | None = Field(default=None, exclude_if=lambda value: value is None)
+    min_age_days: int | None = Field(
+        default=None, alias="minAgeDays", exclude_if=lambda value: value is None
+    )
 
 
 class FindingExportResponse(BrowseDTO):
@@ -300,6 +309,89 @@ class FindingExportResponse(BrowseDTO):
 ProjectPageResponse = PageResponse[ProjectResponse]
 RepositoryPageResponse = PageResponse[RepositoryResponse]
 ScanPageResponse = PageResponse[ScanResponse]
-FindingPageResponse = PageResponse[FindingResponse]
 FindingEventPageResponse = PageResponse[FindingEventResponse]
 FindingEvidencePageResponse = PageResponse[FindingEvidenceResponse]
+
+
+AttentionFreshness = Literal["current", "stale", "unknown"]
+
+
+class ExpiredExceptionItemResponse(BrowseDTO):
+    exception_id: UUID = Field(alias="exceptionId")
+    finding_id: UUID = Field(alias="findingId")
+    kind: Literal["accepted_risk", "not_affected", "false_positive", "suppression"]
+    expires_at: str = Field(alias="expiresAt")
+
+
+class FailedGateItemResponse(BrowseDTO):
+    check_id: UUID = Field(alias="checkId")
+    pull_request_id: UUID = Field(alias="pullRequestId")
+    repository_full_name: str = Field(alias="repositoryFullName")
+    number: int = Field(gt=0)
+    status: Literal["evaluated", "evidence_missing"]
+    decided_at: str | None = Field(alias="decidedAt")
+
+
+class FailedScanItemResponse(BrowseDTO):
+    scan_id: UUID = Field(alias="scanId")
+    project_id: UUID | None = Field(alias="projectId")
+    repository_id: UUID | None = Field(alias="repositoryId")
+    stage: str | None
+    created_at: str = Field(alias="createdAt")
+
+
+class VerifiedFixItemResponse(BrowseDTO):
+    remediation_id: UUID = Field(alias="remediationId")
+    finding_id: UUID = Field(alias="findingId")
+    verified_at: str = Field(alias="verifiedAt")
+
+
+class _AttentionSection(BrowseDTO):
+    """``unknown`` always has a null count and source time; others never do."""
+
+    count: int | None = Field(ge=0)
+    freshness: AttentionFreshness
+    source_at: str | None = Field(alias="sourceAt")
+
+    @model_validator(mode="after")
+    def _known_values(self) -> _AttentionSection:
+        unknown = self.freshness == "unknown"
+        if unknown != (self.count is None) or unknown != (self.source_at is None):
+            raise ValueError("unknown sections carry no count or source time")
+        return self
+
+
+class ExpiredExceptionsResponse(_AttentionSection):
+    items: list[ExpiredExceptionItemResponse] = Field(max_length=5)
+
+
+class FailedGatesResponse(_AttentionSection):
+    items: list[FailedGateItemResponse] = Field(max_length=5)
+
+
+class FailedScansResponse(_AttentionSection):
+    items: list[FailedScanItemResponse] = Field(max_length=5)
+
+
+class VerifiedFixesResponse(_AttentionSection):
+    items: list[VerifiedFixItemResponse] = Field(max_length=5)
+
+
+class OverviewAttentionResponse(BrowseDTO):
+    schema_version: Literal["overview-attention-v1"] = Field(alias="schemaVersion")
+    organisation_id: UUID = Field(alias="organisationId")
+    assessed_at: str = Field(alias="assessedAt")
+    window_days: Literal[7, 30, 90] = Field(alias="windowDays")
+    window_start: str = Field(alias="windowStart")
+    stale_after_days: int = Field(alias="staleAfterDays")
+    expired_exceptions: ExpiredExceptionsResponse = Field(alias="expiredExceptions")
+    failed_gates: FailedGatesResponse = Field(alias="failedGates")
+    failed_scans: FailedScansResponse = Field(alias="failedScans")
+    verified_fixes: VerifiedFixesResponse = Field(alias="verifiedFixes")
+
+
+class FindingPageResponse(PageResponse[FindingResponse]):
+    """A Findings page; the cursors and total are additive to the page envelope."""
+
+    previous_cursor: str | None = Field(default=None, alias="previousCursor")
+    total: int | None = Field(default=None, ge=0)

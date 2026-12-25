@@ -104,6 +104,46 @@ def test_standalone_rejects_mutable_images_and_public_data(
         deployment.validate_config(config)
 
 
+def intelligence(config, *, api="true", worker="true", egress=True):
+    config["services"]["api"]["environment"]["REPOCHECK_INTELLIGENCE_REFRESH"] = api
+    settings = config["services"]["worker"]["environment"]
+    settings["REPOCHECK_INTELLIGENCE_REFRESH"] = worker
+    # Compose renders merged service networks as a mapping.
+    config["services"]["worker"]["networks"] = {"data_private": None}
+    if egress:
+        config["services"]["worker"]["networks"]["feed_egress"] = None
+        config["networks"]["feed_egress"] = {}
+    return config
+
+
+def test_standalone_intelligence_is_off_and_the_worker_private_by_default(config):
+    for name in ("api", "worker"):
+        environment = config["services"][name]["environment"]
+        assert environment["REPOCHECK_INTELLIGENCE_REFRESH"] == "false"
+    assert config["services"]["worker"]["networks"] == ["data_private"]
+
+
+def test_standalone_accepts_intelligence_with_an_explicit_feed_network(config):
+    assert deployment.validate_config(intelligence(config))
+
+
+def test_standalone_refuses_intelligence_the_worker_cannot_fetch(config):
+    with pytest.raises(deployment.DeploymentError, match="outbound network"):
+        deployment.validate_config(intelligence(config, egress=False))
+
+
+def test_standalone_does_not_count_an_internal_network_as_outbound(config):
+    intelligence(config)["networks"]["feed_egress"]["internal"] = True
+    with pytest.raises(deployment.DeploymentError, match="outbound network"):
+        deployment.validate_config(config)
+
+
+@pytest.mark.parametrize("api,worker", [("true", "false"), ("false", "true")])
+def test_standalone_refuses_intelligence_in_only_one_service(config, api, worker):
+    with pytest.raises(deployment.DeploymentError, match="API and worker"):
+        deployment.validate_config(intelligence(config, api=api, worker=worker))
+
+
 def test_standalone_checks_loaded_identity_and_health(monkeypatch, capsys):
     container_id = "1" * 64
     replies = iter(

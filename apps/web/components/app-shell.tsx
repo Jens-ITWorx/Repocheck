@@ -87,14 +87,14 @@ function ConnectionGate({
     return (
       <ConnectionPage title="Sign in to Repocheck" description="Use your organisation’s identity provider to open your security workspace.">
         <div className="connect-panel__heading">
-          <h2 id="connect-title">Organization sign-in</h2>
+          <h2 id="connect-title">Organisation sign-in</h2>
           <p>Continue with the account provisioned for your organisation.</p>
         </div>
 
         {error ? <AsyncState loading={false} error={error} /> : null}
         {authAvailable ? (
           <a className="button button--primary connect-submit" href="/api/auth/login">
-            Continue with organization sign-in
+            Continue with organisation sign-in
             <span aria-hidden="true"> →</span>
           </a>
         ) : null}

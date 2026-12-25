@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session, sessionmaker
@@ -11,13 +11,15 @@ from sqlalchemy.orm import Session, sessionmaker
 from repocheck_api.governance.policy import _audit, _lock_organisation
 from repocheck_api.identity.auth import Actor
 from repocheck_api.models import (
+    Finding,
     Organisation,
     ThreatIntelProviderConfiguration,
     ThreatIntelProviderState,
+    ThreatIntelSnapshot,
 )
 from repocheck_api.settings import Settings
 
-from .core import IntelligenceError
+from .core import IntelligenceError, canonical_cve
 from .management_schemas import (
     ConfigurationRequest,
     IntelligenceManagementResponse,
@@ -26,6 +28,7 @@ from .management_schemas import (
 from .providers import fetch_feed
 from .refresh import FeedFetcher, RefreshResult, refresh_provider
 from .service import (
+    DAILY,
     IntelligenceNotFoundError,
     _snapshot,
     _time,
@@ -34,6 +37,9 @@ from .service import (
 )
 
 PROVIDERS = ("cisa-kev", "first-epss")
+# Following active findings: one lookup an hour at most, each CVE daily.
+FOLLOW_INTERVAL = timedelta(hours=1)
+FOLLOW_HISTORY = timedelta(days=7)
 READ_ROLES = frozenset({"project_owner", "security_analyst", "administrator"})
 
 
@@ -175,14 +181,7 @@ def update_configuration(
     body: ConfigurationRequest,
     request_id: str,
 ) -> dict[str, object]:
-    if (
-        provider not in PROVIDERS
-        or provider == "cisa-kev"
-        and body.requestedCves
-        or provider == "first-epss"
-        and body.enabled
-        and not body.requestedCves
-    ):
+    if provider not in PROVIDERS or provider == "cisa-kev" and body.requestedCves:
         raise IntelligenceManagementError(400, "INTELLIGENCE_CONFIGURATION_INVALID")
     require(session, actor, write=True)
     _lock_organisation(session, actor.organisation_id)
@@ -240,6 +239,69 @@ class DueConfiguration:
     provider: str
     revision: int
     requested_cves: tuple[str, ...]
+    follows: bool
+    lookup: tuple[str, ...]
+
+
+def _active_cve_lookup(
+    session: Session, organisation_id: str, now: datetime
+) -> tuple[str, ...]:
+    """The next bounded EPSS lookup for a tenant's active CVE findings.
+
+    Empty when every active CVE was looked up in the last day. Otherwise the CVEs
+    that waited longest come first, so none is crowded out in a large estate.
+    Retained snapshots only show what was asked; they never change a selection.
+    """
+    rule = Finding.identity_snapshot["ruleId"].as_string()
+    rules: list[str] = list(
+        session.scalars(
+            select(rule)
+            .where(
+                Finding.organisation_id == organisation_id,
+                Finding.state == "active",
+                Finding.finding_type == "vulnerability",
+                rule.like("CVE-%"),
+            )
+            .distinct()
+        )
+    )
+    active: set[str] = set()
+    for value in rules:
+        try:
+            active.add(canonical_cve(value))
+        except IntelligenceError:
+            continue
+    asked: dict[str, datetime] = {}
+    scored: set[str] = set()
+    for snapshot in session.scalars(
+        select(ThreatIntelSnapshot)
+        .where(
+            ThreatIntelSnapshot.organisation_id == organisation_id,
+            ThreatIntelSnapshot.provider == "first-epss",
+            ThreatIntelSnapshot.fetched_at > now - FOLLOW_HISTORY,
+        )
+        .order_by(ThreatIntelSnapshot.fetched_at)
+    ):
+        try:
+            feed = _verified(snapshot)
+        except IntelligenceError:
+            continue
+        fetched_at = _time(snapshot.fetched_at, stored=True)
+        asked.update(dict.fromkeys(feed.requested_cves, fetched_at))
+        scored.update(record.cve_id for record in feed.records)
+    never = now - FOLLOW_HISTORY
+    if all(asked.get(cve, never) > now - DAILY for cve in active):
+        return ()
+    # FIRST omits CVEs it has not scored yet and an answer without any score counts
+    # as a provider failure. One CVE it did score keeps a batch of new CVEs valid.
+    batch = sorted(scored & active)[:1]
+    for cve in sorted(active, key=lambda item: (asked.get(item, never), item)):
+        if cve in batch:
+            continue
+        if len(batch) == 100 or len(",".join([*batch, cve])) > 2000:
+            break
+        batch.append(cve)
+    return tuple(sorted(batch))
 
 
 def refresh_due(
@@ -258,7 +320,7 @@ def refresh_due(
     now = datetime.now(UTC)
     with sessions() as session:
         state = ThreatIntelProviderState
-        row = session.scalar(
+        rows = session.scalars(
             select(ThreatIntelProviderConfiguration)
             .join(
                 Organisation,
@@ -293,13 +355,29 @@ def refresh_due(
                 ThreatIntelProviderConfiguration.organisation_id,
                 ThreatIntelProviderConfiguration.provider,
             )
-            .limit(1)
-        )
-        if row is None:
+        ).all()
+        selected = None
+        for row in rows:
+            requested = tuple(row.requested_cves)
+            follows = row.provider == "first-epss" and not requested
+            lookup = (
+                _active_cve_lookup(session, row.organisation_id, now)
+                if follows
+                else requested
+            )
+            if follows and not lookup:
+                continue  # Nothing to ask; the next tenant gets its turn.
+            selected = DueConfiguration(
+                row.organisation_id,
+                row.provider,
+                row.revision,
+                requested,
+                follows,
+                lookup,
+            )
+            break
+        if selected is None:
             return RefreshResult("not_due")
-        selected = DueConfiguration(
-            row.organisation_id, row.provider, row.revision, tuple(row.requested_cves)
-        )
 
     def guard(session: Session) -> bool:
         # The same tenant mutex protects configuration changes and provider
@@ -327,7 +405,8 @@ def refresh_due(
         sessions,
         organisation_id=selected.organisation_id,
         provider=selected.provider,
-        requested_cves=selected.requested_cves,
+        requested_cves=selected.lookup,
         fetcher=fetcher,
         guard=guard,
+        next_check=FOLLOW_INTERVAL if selected.follows else DAILY,
     )

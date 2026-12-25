@@ -57,6 +57,13 @@ A concise queue:
 - failed release gates
 - scan ingestion failures
 
+Expired exceptions, blocked pull request gates, failed scans and recently
+verified fixes come from one attention read ([browse API](browse-api.md#overview-attention-counts)).
+Each card shows its count with a text state (None, Needs attention, Verified,
+Stale or Unknown) so state never depends on colour, the source time in UTC
+labelled as such, the newest counted records and a link to the related list.
+An unknown source shows no number.
+
 ### What changed
 
 Show delta since a meaningful baseline:

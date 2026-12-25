@@ -64,6 +64,11 @@ function harness(search = '', initial: Partial<Query> = {}) {
     '../../lib/api': api, '../../lib/csv': csv, '../../lib/risk-evaluation': riskEvaluation,
     '../../lib/sla': sla, '../../lib/view-models': views, '../ui': ui,
     '../use-api-operation': { useApiOperation: () => ({ pending: false }) },
+    '../getting-started': { RiskBandHelp: () => null },
+    '../scope-filter': {
+      ScopeFilter: ({ selection }: { selection: { id: string } | null }) => createElement('select', { name: 'projectId', value: selection?.id ?? '', readOnly: true }),
+      scopeOption: (_resource: string, id: string) => id ? { id, label: `Project ${id.slice(0, 8)}` } : null,
+    },
     '../connection-provider': { useConnection: () => ({ connection: null }), useApiQuery: (path: string | null) => {
       paths.push(path);
       return { ...(path === null ? { data: null, loading: false, error: null } : state), reload: () => { retries += 1; } };

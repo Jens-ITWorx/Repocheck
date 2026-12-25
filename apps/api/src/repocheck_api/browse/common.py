@@ -33,6 +33,21 @@ _ERROR_MESSAGES = {
 }
 _TOKEN_RE = re.compile(r"\A([A-Za-z0-9_-]+)\.([0-9a-f]{64})\Z")
 _SEQUENCE_RE = re.compile(r"\A[1-9][0-9]{0,18}\Z")
+_RANK_RE = re.compile(r"\A[0-9]\Z")
+_ENVELOPE_KEYS = frozenset(
+    {
+        "schemaVersion",
+        "organisationId",
+        "resource",
+        "filters",
+        "limit",
+        "sortValue",
+        "itemId",
+    }
+)
+# Only a cursor that pages backwards carries a direction, so every cursor
+# issued before backward paging existed keeps its exact canonical form.
+_BACKWARD = "backward"
 
 
 class BrowseError(Exception):
@@ -124,14 +139,21 @@ def encode_cursor(
     filters: Mapping[str, object],
     sort_value: str,
     item_id: str,
+    backward: bool = False,
 ) -> str:
-    """Encode a bounded, checksummed pagination position (not an authority token)."""
+    """Encode a bounded, checksummed pagination position (not an authority token).
+
+    A ``backward`` cursor asks for the page that ends just before the position;
+    only resources that read it with ``decode_cursor_position`` accept it.
+    """
     if not isinstance(page, PageRequest):
         raise _invalid_query()
     normalised_filters = _normalise_filters(filters)
     _validate_scope(organisation_id, resource)
     _validate_position(resource, sort_value, item_id)
-    envelope = {
+    if type(backward) is not bool:
+        raise _invalid_query()
+    envelope: dict[str, object] = {
         "schemaVersion": 1,
         "organisationId": organisation_id,
         "resource": resource,
@@ -140,6 +162,8 @@ def encode_cursor(
         "sortValue": sort_value,
         "itemId": item_id,
     }
+    if backward:
+        envelope["direction"] = _BACKWARD
     try:
         payload = _canonical_json(envelope)
     except TypeError, ValueError, UnicodeError, RecursionError:
@@ -152,6 +176,13 @@ def encode_cursor(
     return cursor
 
 
+@dataclass(frozen=True, slots=True)
+class CursorPosition:
+    sort_value: str
+    item_id: str
+    backward: bool
+
+
 def decode_cursor(
     page: PageRequest,
     *,
@@ -159,6 +190,24 @@ def decode_cursor(
     resource: str,
     filters: Mapping[str, object],
 ) -> tuple[str, str] | None:
+    """Decode a forward-only cursor; a backward cursor is an invalid query here."""
+    position = decode_cursor_position(
+        page, organisation_id=organisation_id, resource=resource, filters=filters
+    )
+    if position is None:
+        return None
+    if position.backward:
+        raise _invalid_query()
+    return position.sort_value, position.item_id
+
+
+def decode_cursor_position(
+    page: PageRequest,
+    *,
+    organisation_id: str,
+    resource: str,
+    filters: Mapping[str, object],
+) -> CursorPosition | None:
     if not isinstance(page, PageRequest):
         raise _invalid_query()
     _validate_scope(organisation_id, resource)
@@ -191,15 +240,12 @@ def decode_cursor(
         )
     except UnicodeError, json.JSONDecodeError, ValueError, TypeError, RecursionError:
         raise _invalid_query() from None
-    if not isinstance(envelope, dict) or set(envelope) != {
-        "schemaVersion",
-        "organisationId",
-        "resource",
-        "filters",
-        "limit",
-        "sortValue",
-        "itemId",
-    }:
+    if not isinstance(envelope, dict) or set(envelope) not in (
+        _ENVELOPE_KEYS,
+        _ENVELOPE_KEYS | {"direction"},
+    ):
+        raise _invalid_query()
+    if "direction" in envelope and envelope["direction"] != _BACKWARD:
         raise _invalid_query()
     decoded_filters = _normalise_filters(envelope["filters"])
     if (
@@ -234,7 +280,11 @@ def decode_cursor(
         or envelope["limit"] != page.limit
     ):
         raise _invalid_query()
-    return envelope["sortValue"], envelope["itemId"]
+    return CursorPosition(
+        sort_value=envelope["sortValue"],
+        item_id=envelope["itemId"],
+        backward="direction" in envelope,
+    )
 
 
 def _normalise_filters(filters: Mapping[str, object]) -> dict[str, object]:
@@ -313,6 +363,11 @@ def _validate_position(resource: str, sort_value: str, item_id: str) -> None:
         if int(sort_value) > 9_223_372_036_854_775_807:
             raise _invalid_query()
         return
+    if resource.endswith(".severity"):
+        # A severity rank (0-4) and the first-seen time that orders within it.
+        rank, separator, sort_value = sort_value.partition("|")
+        if not separator or not _RANK_RE.fullmatch(rank) or int(rank) > 4:
+            raise _invalid_query()
     if not re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z", sort_value):
         raise _invalid_query()
     try:

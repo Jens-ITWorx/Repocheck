@@ -20,7 +20,7 @@ LineageKind = Literal["repository", "immutable"]
 _FINGERPRINT_VERSIONS: dict[FindingType, str] = {
     "vulnerability": "canonical-vulnerability-v1",
     "misconfiguration": "canonical-misconfiguration-v1",
-    "secret": "canonical-secret-v1",
+    "secret": "canonical-secret-v1",  # repopulse:allow-secret (finding kind)
     "license": "canonical-license-v1",
 }
 _IDENTITY_KEYS = frozenset(

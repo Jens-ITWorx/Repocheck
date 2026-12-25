@@ -3,6 +3,9 @@
 
 Optionally, once the branch backlog is drained, scan the head and merge base of
 waiting Gitea pull request checks of the same repository, one commit per tick.
+
+An unchanged branch head is scanned again every day, because new advisories
+apply to old code. ``--health`` reports whether the operator must act.
 """
 
 from __future__ import annotations
@@ -36,7 +39,14 @@ PULL_DEST = "refs/vulnweave/pull"
 MAX_PULL_FETCHES = 3
 MAX_SCAN_TARGETS = 20
 MAX_FAILED_PULL_COMMITS = 50
+MAX_FAILED_COMMITS = 50
 PROOF_TIME = 930
+RESCAN_AFTER = timedelta(hours=24)
+RETRY_FAILED_AFTER = timedelta(hours=6)
+# Health limits: a silent poller, continuous errors, and a missed daily rescan.
+MAX_POLL_AGE = timedelta(hours=2)
+MAX_FAILING_TIME = timedelta(minutes=30)
+MAX_SCAN_AGE = timedelta(hours=36)
 
 # No API listener is added to the host. A fixed process in the API container
 # speaks loopback HTTP. Requests, credentials and report bytes travel via stdin.
@@ -173,6 +183,39 @@ def write_atomic(path, data):
         os.fsync(fd)
     finally:
         os.close(fd)
+
+
+def health(root):
+    """Name the first problem the operator must look at, or return None.
+
+    This reads only the last written status. It takes no lock, so it also works
+    while a scan runs, polling is paused or the scheduler skips its ticks.
+    """
+    now = datetime.now(UTC)
+    paused = " (PAUSED is present)" if (root / "PAUSED").exists() else ""
+    try:
+        status = json.loads(protected(root / "status.json").read_bytes())
+        polled = timestamp(status["at"])
+        failure = status.get("failure")
+        failing = status.get("failingSince")
+        scanned = status.get("lastScanAt")
+        if now - polled > MAX_POLL_AGE:
+            return f"no poll finished since {polled:%Y-%m-%d %H:%M} UTC{paused}"
+        if failure is not None:
+            return f"scan of commit {failure['commit'][:12]} failed: {failure['code']}"
+        if failing is not None and now - timestamp(failing) > MAX_FAILING_TIME:
+            return (
+                f"polling fails since {timestamp(failing):%Y-%m-%d %H:%M} UTC: "
+                f"{status['state']}"
+            )
+        if scanned is not None and now - timestamp(scanned) > MAX_SCAN_AGE:
+            return (
+                "last completed scan was at "
+                f"{timestamp(scanned):%Y-%m-%d %H:%M} UTC{paused}"
+            )
+    except (OSError, ValueError, KeyError, TypeError, PollError):
+        return f"no readable poll status{paused}"
+    return None
 
 
 class Api:
@@ -532,12 +575,23 @@ class Poller:
                     at=datetime.now(UTC).isoformat(),
                     cursor=self.state["cursor"],
                     lastScan=self.state["lastScan"],
+                    lastScanAt=self.state.get("lastScanAt"),
                     lastEvidence=self.state.get("lastEvidence"),
+                    failure=self.state.get("failure"),
                     **values,
                 )
             )
             + b"\n",
         )
+
+    def trouble(self, code):
+        """Record a failed tick and since when consecutive ticks have failed."""
+        try:
+            previous = json.loads((self.root / "status.json").read_bytes())
+            since = previous.get("failingSince")
+        except (OSError, ValueError, AttributeError):
+            since = None
+        self.status(code, failingSince=since or datetime.now(UTC).isoformat())
 
     def register(self, commit, ref):
         """Register the commit with the provenance under which it was observed."""
@@ -631,11 +685,49 @@ class Poller:
             pending=None,
             lastScan=scan,
             lastHead=pending["head"],
+            lastScanAt=datetime.now(UTC).isoformat(),
             lastEvidence=evidence,
+            failure=None,
+            failed=self.other_failures(pending["commit"]),
         )
 
+    def other_failures(self, commit):
+        return [row for row in self.state.get("failed", []) if row["commit"] != commit]
+
     def fail_branch(self, pending, code):
+        # The server head already points at this commit, so the next commit can
+        # follow it. Record that its evidence is missing: health() reports it
+        # until a later commit or the retry of this head completes.
+        cause = pending.get("error", code) if code == "retry_limit" else code
+        failure = dict(
+            commit=pending["commit"], code=cause, at=datetime.now(UTC).isoformat()
+        )
+        self.state.update(
+            cursor=pending["commit"],
+            pending=None,
+            lastHead=pending["head"],
+            failure=failure,
+            failed=(self.other_failures(pending["commit"]) + [failure])[
+                -MAX_FAILED_COMMITS:
+            ],
+        )
+        self.save()
+        self.report_path.unlink(missing_ok=True)
         raise PollError(code)
+
+    def rescan_due(self):
+        """Whether the unchanged head needs a scan against newer advisories."""
+        if self.state.get("lastHead") is None:
+            return False
+        failure = self.state.get("failure")
+        if failure is not None:
+            last, wait = failure["at"], RETRY_FAILED_AFTER
+        else:
+            last, wait = self.state.get("lastScanAt"), RESCAN_AFTER
+        if last is None:
+            return True
+        # A time in the future (a corrected clock) must not postpone the scan.
+        return not timedelta(0) <= datetime.now(UTC) - timestamp(last) < wait
 
     # Pull request lane: a dedicated, untracked branch record of the same
     # repository. Its head records each pull request commit or merge base that
@@ -924,19 +1016,24 @@ class Poller:
         pending = self.state["pending"]
         commits = self.source.backlog(self.state["cursor"])
         if pending is None:
-            if not commits:
-                self.assert_head(self.state.get("lastHead"), self.state["cursor"])
-                # The branch backlog always goes first; pull requests only
-                # use otherwise idle ticks.
-                if self.reviews is not None:
-                    self.review()
+            if commits:
+                pending = dict(commit=commits[0], attempts=0)
+            else:
+                head, cursor = self.state.get("lastHead"), self.state["cursor"]
+                self.assert_head(head, cursor)
+                if not self.rescan_due():
+                    # The branch always goes first; pull requests only use
+                    # otherwise idle ticks.
+                    if self.reviews is not None:
+                        self.review()
+                        return
+                    self.status("idle")
                     return
-                self.status("idle")
-                return
-            pending = dict(commit=commits[0], attempts=0)
+                pending = dict(commit=cursor, head=head, attempts=0)
             self.state["pending"] = pending
             self.save()
-        else:
+        elif pending["commit"] != self.state["cursor"]:
+            # A pending rescan stays on the cursor; new commits wait behind it.
             require(
                 bool(commits) and commits[0] == pending["commit"],
                 "pending_branch_drift",
@@ -989,7 +1086,7 @@ class Poller:
                 attempts = pending["attempts"]
                 kept = {
                     key: pending[key]
-                    for key in ("head", "commit", "ref", "pull", "role")
+                    for key in ("head", "commit", "ref", "pull", "role", "error")
                     if key in pending
                 }
                 pending.clear()
@@ -1011,7 +1108,9 @@ class Poller:
                 raise PollError("rescheduled_short_lease")
             try:
                 self.build_report(pending, lane.report)
-            except PollError:
+            except PollError as error:
+                pending["error"] = str(error)
+                self.save()
                 self.api(f"/api/v2/scan-runs/{pending['run']}/cancel", {})
                 raise
         self.publish(pending, lane.report)
@@ -1021,6 +1120,11 @@ class Poller:
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("state_dir", type=Path)
+    parser.add_argument(
+        "--health",
+        action="store_true",
+        help="print a problem and exit 1 instead of polling; exit 0 when healthy",
+    )
     args = parser.parse_args()
     root = args.state_dir
     os.umask(0o077)
@@ -1033,6 +1137,12 @@ def main():
         and st.st_mode & 0o077 == 0,
         "unprotected_state_dir",
     )
+    if args.health:
+        problem = health(root)
+        if problem is not None:
+            print(problem)
+            return 1
+        return 0
     with (root / "lock").open("ab") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -1050,7 +1160,7 @@ def main():
         try:
             poller.tick()
         except PollError as error:
-            poller.status(str(error))
+            poller.trouble(str(error))
             print(str(error))
             return 1
         return 0

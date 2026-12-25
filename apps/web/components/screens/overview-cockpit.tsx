@@ -6,7 +6,7 @@ import { useCallback, useMemo, useState } from "react";
 import { findFocusedNode, nexusFocus } from "@repocheck/nexus/selection";
 import type { NexusEntityRef, NexusScene } from "@repocheck/nexus/types";
 import { buildNexusScene, nexusPagePath, nexusProjectPagePath, singleProjectPage } from "../../lib/nexus-data";
-import { freshnessDescription, sortPostureProjects } from "../../lib/posture";
+import { freshnessDescription, riskMixText, sortPostureProjects } from "../../lib/posture";
 import { actionQueuePage } from "../../lib/sla";
 import type {
   FindingDTO, Page, PostureProjectDTO, PostureWindowDays, ProjectDTO, RepositoryDTO, RiskBand, SecurityPostureDTO,
@@ -253,10 +253,14 @@ function TrendChart({ data }: { data: SecurityPostureDTO }) {
 function RiskMix({ row }: { row: PostureProjectDTO }) {
   if (!row.byRiskBand || !row.activeFindings) return <span className="muted">{row.activeFindings === 0 ? "None active" : "Unknown"}</span>;
   const total = row.activeFindings;
-  return <span className="risk-mix" role="img"
-    aria-label={BANDS.filter(({ band }) => row.byRiskBand![band] > 0).map(({ band, label }) => `${row.byRiskBand![band]} ${label}`).join(", ")}>
-    {BANDS.filter(({ band }) => row.byRiskBand![band] > 0).map(({ band }) =>
-      <span key={band} style={{ flexGrow: row.byRiskBand![band] / total, background: BAND_COLOUR[band] }} />)}
+  const text = riskMixText(row.byRiskBand);
+  // The bar is decorative; the text beside it carries the mix for every reader.
+  return <span className="risk-mix-cell">
+    <span className="risk-mix" aria-hidden="true">
+      {BANDS.filter(({ band }) => row.byRiskBand![band] > 0).map(({ band, label }) =>
+        <span key={band} title={`${row.byRiskBand![band]} ${label}`} style={{ flexGrow: row.byRiskBand![band] / total, background: BAND_COLOUR[band] }} />)}
+    </span>
+    <span className="risk-mix__text muted">{text}</span>
   </span>;
 }
 

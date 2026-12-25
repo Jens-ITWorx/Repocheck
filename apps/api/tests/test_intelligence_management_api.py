@@ -215,7 +215,6 @@ def test_configuration_rejects_noncanonical_or_unbounded_input(feed_database, ch
 def test_fixed_provider_and_body_boundaries(feed_database):
     with client_for(feed_database) as client:
         for provider, payload in (
-            ("first-epss", body()),
             ("cisa-kev", body(cves=["CVE-2026-1000"])),
             ("arbitrary", body()),
         ):
@@ -245,6 +244,15 @@ def test_fixed_provider_and_body_boundaries(feed_database):
             ).status_code
             == 400
         )
+
+
+def test_epss_without_a_selection_is_saved_and_read_back_as_enabled(feed_database):
+    path = "/api/v1/intelligence/providers"
+    with client_for(feed_database, dispatch=True) as client:
+        saved = client.post(f"{path}/first-epss/configuration", json=body())
+        assert saved.status_code == 200
+        provider = client.get(path).json()["providers"][1]
+        assert (provider["enabled"], provider["requestedCves"]) == (True, [])
 
 
 def test_disabled_config_fences_previous_lease_without_erasing_backoff(feed_database):

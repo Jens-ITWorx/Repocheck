@@ -15,6 +15,7 @@ import { readFindingComparison } from "../../lib/scan-comparison";
 import { actionQueueReturnPath } from "../../lib/sla";
 import { appendQuery, findingQueueReturnPath, formatTimestamp, humanize, readFindingResolutionProof, safeExternalHref } from "../../lib/view-models";
 import { AsyncState, PageHeader, Pagination, RiskBadge, ShortId, StateBadge } from "../ui";
+import { RiskBandHelp } from "../getting-started";
 import { FindingSlaPanel } from "./action-queue-screen";
 import { FindingExceptionsPanel } from "./finding-exceptions-panel";
 import { FindingAgentTasksPanel } from "./finding-agent-tasks-panel";
@@ -242,6 +243,7 @@ export function FindingScreen({ findingId }: { findingId: string }) {
 
               <section className="section" aria-labelledby="finding-current-title">
                 <div className="section-heading"><h2 id="finding-current-title">Current state</h2><RiskBadge band={detail.data.currentRisk.band} score={detail.data.currentRisk.score} /></div>
+                <RiskBandHelp />
                 <dl className="key-values">
                   <div><dt>Finding identifier</dt><dd><ShortId value={detail.data.findingId} /></dd></div>
                   <div><dt>Rule</dt><dd><code className="code">{detail.data.ruleId}</code></dd></div>

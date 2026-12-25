@@ -187,4 +187,8 @@ def test_export_route_is_documented_with_filters_only(client: TestClient) -> Non
         "assignee",
         "overdue",
         "exception",
+        "q",
+        "fixAvailable",
+        "kev",
+        "minAgeDays",
     }

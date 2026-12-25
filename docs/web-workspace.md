@@ -12,7 +12,26 @@ The daily changes table on portfolio and project posture can download a CSV of
 the selected 7-, 30- or 90-day UTC window. Rows preserve the server assessment
 time and the distinct Finding counts per transition and day. A project export
 includes its project ID. The CSV contains only these aggregates and does not
-request Finding records or raw scan details.
+request Finding records or raw scan details. CSV downloads are named
+`repocheck-*.csv` (posture trend, Findings export, action queue page).
+
+## Display conventions
+
+Every instant in the workspace uses one shared formatter (`lib/time.ts`): UTC,
+locale-independent and labelled, for example `2026-12-11 04:58 UTC`. Where it
+matters, the exact ISO value is in the element's `dateTime` and tooltip. Due
+dates are calendar dates and show as `YYYY-MM-DD`. The Nexus capture and history
+views keep exact recorded ISO timestamps (also UTC) because they present frozen
+evidence. Risk bands always carry text: badges and band chips are labelled, and
+the project risk-mix bar on Overview has a visible count per band beside it.
+
+Project and repository filters on Findings, Scans and the action queue are the
+same name-based pickers fed by the paged project and repository lists; nobody
+has to paste an identifier. The Scans "Finding ID" filter has no list to pick
+from, so it validates the full ID and points to Scan history on the finding.
+Scan rows are labelled by repository (else project, else scanner) with the
+scanner and the short scan ID beside it; the full ID is in the tooltip. Scan
+records do not carry a branch or commit yet, so rows cannot show them.
 
 ## Connect
 
@@ -74,6 +93,23 @@ The API independently enforces the same rule. Exact action/actor/target/request
 filters and a UTC start date are bookmarkable. Pagination retains an assessment
 time; Refresh starts a newer view. The log exposes only bounded event metadata,
 with links to known target routes, and does not expose raw audit payloads.
+
+## First run and help
+
+Overview shows a getting-started checklist while the organisation observably
+lacks a project, repository, scan-evidence source or completed scan. Each step
+is derived from existing org-scoped list reads (`projects`, `repositories`,
+`integrations/gitea/bindings`, `collectors`, `scans`, `scans?state=completed`
+and active untriaged `findings`, each with the smallest page). A read the
+identity may not perform stays "unknown", never "done", and unknown reads alone
+never show the checklist; it disappears once the data exists. `/help` always
+shows the same checklist plus a glossary: risk bands (fixed Risk v1 ranges,
+checked against the API by a test), severity versus risk, Finding statuses,
+exceptions, policies and checks, sources and Collectors, and evidence. Risk
+band displays on Findings, Finding detail, Project and the action queue offer a
+native `<details>` explanation linking to the glossary. Unfiltered empty
+Projects, Scans, Findings and Collectors lists explain what the page will show
+and link to the next step.
 
 ## Run and verify
 

@@ -7,6 +7,8 @@ resolves or regresses a Finding: ``closed`` and reopening are written only by
 
 from __future__ import annotations
 
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from typing import Literal
@@ -459,6 +461,45 @@ def apply_bulk_work_change(
     }
 
 
+_LIFECYCLE_PREFETCH_KEY = "repocheck.lifecycle_work_items"
+
+
+@contextmanager
+def lifecycle_work_items_prefetched(
+    session: Session, organisation_id: str, finding_ids: Sequence[str]
+) -> Iterator[None]:
+    """Lock and load the work items of many Findings in one query.
+
+    Inside the block, ``sync_work_with_lifecycle`` answers each listed Finding
+    from this prefetch instead of its own flush plus locked forced reload. The
+    prefetch performs the same flush, row lock and ``populate_existing`` reload
+    once for the whole batch; an absent row is remembered as absent. It is
+    discarded when the block ends so no stale row can outlive the batch.
+    """
+    ids = sorted(set(finding_ids))
+    prefetched: dict[tuple[str, str], FindingWorkItem | None] = {
+        (organisation_id, finding_id): None for finding_id in ids
+    }
+    if ids:
+        session.flush()
+        for row in session.scalars(
+            select(FindingWorkItem)
+            .where(
+                FindingWorkItem.organisation_id == organisation_id,
+                FindingWorkItem.finding_id.in_(ids),
+            )
+            .order_by(FindingWorkItem.finding_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        ):
+            prefetched[(organisation_id, row.finding_id)] = row
+    session.info[_LIFECYCLE_PREFETCH_KEY] = prefetched
+    try:
+        yield
+    finally:
+        session.info.pop(_LIFECYCLE_PREFETCH_KEY, None)
+
+
 def sync_work_with_lifecycle(session: Session, finding: Finding) -> None:
     """Close work when scan evidence resolves the Finding; reopen on regression.
 
@@ -466,7 +507,14 @@ def sync_work_with_lifecycle(session: Session, finding: Finding) -> None:
     recomputed. A Finding without a work item needs no row: its effective
     status is derived from the lifecycle on read.
     """
-    item = _item(session, finding.organisation_id, finding.id, lock=True)
+    prefetched = session.info.get(_LIFECYCLE_PREFETCH_KEY)
+    key = (finding.organisation_id, finding.id)
+    if type(prefetched) is dict and key in prefetched:
+        # Locked and reloaded by ``lifecycle_work_items_prefetched``; each
+        # prefetched row answers exactly one lifecycle sync.
+        item = prefetched.pop(key)
+    else:
+        item = _item(session, finding.organisation_id, finding.id, lock=True)
     if item is None:
         return
     if finding.operational_state == "resolved" and item.status != "closed":
@@ -508,5 +556,6 @@ __all__ = [
     "apply_finding_work_change",
     "finding_work_timeline",
     "get_finding_work",
+    "lifecycle_work_items_prefetched",
     "sync_work_with_lifecycle",
 ]

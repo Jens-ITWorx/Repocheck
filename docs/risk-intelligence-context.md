@@ -46,7 +46,8 @@ remain outside these provider semantics. Real intelligence is not mixed into a
 synthetic demo context.
 
 Identical captured inputs reuse the context version and evaluation. Application
-wall-clock time alone does not cause a new digest. Changed selected facts or
+wall-clock time alone does not cause a new digest, and neither does a later
+successful check that confirms the same snapshots. Changed selected facts or
 provenance create a new immutable version and evaluation, then atomically move
 the existing current cursor. Earlier versions, scores and model inputs remain
 retained. Failure rolls back version/source rows, context projection, evaluation

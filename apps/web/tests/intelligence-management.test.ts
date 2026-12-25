@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { intelligenceConfigurationPath, intelligenceConfigurationRequest, matchesIntelligenceConfiguration, parseIntelligenceCves, readIntelligenceManagement, readProviderSnapshot } from '../lib/intelligence-management.ts';
+import { epssSelection, intelligenceConfigurationPath, intelligenceConfigurationRequest, matchesIntelligenceConfiguration, parseIntelligenceCves, readIntelligenceManagement, readProviderSnapshot } from '../lib/intelligence-management.ts';
 
 const ID = '00000000-0000-4000-8000-000000000001';
 const ACTOR = '00000000-0000-4000-8000-000000000002';
@@ -48,8 +48,10 @@ test('provider configuration and lifecycle metadata reject fabricated identities
   assert.ok(readIntelligenceManagement(withRow({ ...row, refreshInProgress: true, nextAttemptAt: TIME }), ID));
   assert.ok(readIntelligenceManagement(withRow({ ...row, snapshotId: OTHER, lastSuccessfulRefreshAt: TIME, nextAttemptAt: '2026-11-09T12:00:00.000001Z' }), ID));
   assert.ok(readIntelligenceManagement(withRow({ ...row, nextAttemptAt: TIME, lastErrorCode: 'INTELLIGENCE_PROVIDER_UNAVAILABLE' }), ID));
+  // Enabled EPSS without a fixed selection follows the active findings.
+  assert.deepEqual(readIntelligenceManagement(withRow({ ...row, requestedCves: [] }), ID)?.providers[1].requestedCves, []);
   for (const bad of [
-    { ...row, revision: '1' }, { ...row, revision: -1 }, { ...row, enabled: 1 }, { ...row, requestedCves: [] },
+    { ...row, revision: '1' }, { ...row, revision: -1 }, { ...row, enabled: 1 },
     { ...row, requestedCves: ['cve-2024-1234'] }, { ...row, requestedCves: ['CVE-2024-1234\n'] },
     { ...row, requestedCves: ['CVE-2025-1234', 'CVE-2024-1234'] }, { ...row, requestedCves: ['CVE-2024-1234', 'CVE-2024-1234'] },
     { ...row, updatedAt: null }, { ...row, updatedAt: '2026-02-30T12:00:00.000001Z' }, { ...row, updatedBy: null },
@@ -73,10 +75,17 @@ test('EPSS input is explicit, bounded, canonical and sends no caller URL or forc
   assert.equal(intelligenceConfigurationRequest('first-epss', 0, true, hundred.map((_, n) => `CVE-2024-${'1'.repeat(15)}${n.toString().padStart(3, '0')}`)), null);
   assert.deepEqual(intelligenceConfigurationRequest('cisa-kev', 0, true, []), { schemaVersion: 'intelligence-configuration-request-v1', expectedRevision: 0, enabled: true, requestedCves: [] });
   for (const args of [
-    ['first-epss', 0, true, []], ['cisa-kev', 0, true, ['CVE-2024-1234']], ['first-epss', -1, true, ['CVE-2024-1234']],
+    ['cisa-kev', 0, true, ['CVE-2024-1234']], ['first-epss', -1, true, ['CVE-2024-1234']],
     ['first-epss', Number.MAX_SAFE_INTEGER, true, ['CVE-2024-1234']], ['first-epss', 0, 'true', ['CVE-2024-1234']],
     ['first-epss', 0, false, ['CVE-2024-1234', 'CVE-2024-1234']], ['custom', 0, false, []],
   ]) assert.equal(intelligenceConfigurationRequest(...args as [unknown, unknown, unknown, unknown]), null);
+});
+
+test('an EPSS feed names whether it follows active findings or a fixed selection', () => {
+  assert.deepEqual(intelligenceConfigurationRequest('first-epss', 0, true, [])?.requestedCves, []);
+  assert.equal(epssSelection({ enabled: true, requestedCves: [] }), 'Follows the active CVE findings');
+  assert.equal(epssSelection({ enabled: true, requestedCves: ['CVE-2024-1234', 'CVE-2025-1234'] }), 'Fixed selection: CVE-2024-1234, CVE-2025-1234');
+  assert.equal(epssSelection({ enabled: false, requestedCves: [] }), 'None');
 });
 
 test('save acknowledgements bind exact tenant, target revision, intent and human actor without freezing other provider state', () => {
